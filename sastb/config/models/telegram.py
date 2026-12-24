@@ -1,6 +1,11 @@
 __all__ = ("TelegramConfig",)
 
-from pydantic import BaseModel, Field
+import re
+
+from pydantic import BaseModel, Field, SecretStr, field_validator
+
+# Values that were published in this repository
+PUBLIC_WEBHOOK_SECRETS = ("so-secret-token", "test")
 
 
 class BotInfo(BaseModel):
@@ -30,7 +35,7 @@ class BotInfo(BaseModel):
 class TelegramConfig(BaseModel):
     """Telegram bot settings."""
 
-    token: str = Field(..., description="Telegram bot token")
+    token: SecretStr = Field(..., description="Telegram bot token")
 
     # Server settings
     host: str = Field("0.0.0.0", description="Host for the bot")
@@ -39,8 +44,8 @@ class TelegramConfig(BaseModel):
         "/bots/satb/webhook",
         description="Webhook path for the bot",
     )
-    webhook_secret_token: str = Field(
-        "so-secret-token",
+    webhook_secret_token: SecretStr = Field(
+        ...,
         description="Webhook secret token for the bot",
     )
     webhook_base_url: str = Field(
@@ -48,6 +53,19 @@ class TelegramConfig(BaseModel):
         description="Webhook base URL for the bot",
     )
     info: BotInfo = BotInfo()
+
+    @field_validator("webhook_secret_token")
+    @classmethod
+    def check_webhook_secret_token(cls, v: SecretStr) -> SecretStr:
+        """
+        Reject webhook secrets that are public or not allowed by Telegram.
+        """
+        secret = v.get_secret_value()
+        if secret in PUBLIC_WEBHOOK_SECRETS:
+            raise ValueError("this value is public, use your own random one")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,256}", secret):
+            raise ValueError("use 1-256 characters: A-Z, a-z, 0-9, _ and -")
+        return v
 
     @property
     def webhook_url(self) -> str:

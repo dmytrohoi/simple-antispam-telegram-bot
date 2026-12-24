@@ -2,43 +2,65 @@ __all__ = ("kick_user_job",)
 
 from loguru import logger
 
-from aiogram.utils.chat_member import NOT_MEMBERS
+from aiogram.utils.chat_member import is_chat_member
+
+from sastb.modules.scheduler.app import SchedulerApp
+from sastb.utils.telegram_errors import TEMPORARY_ERRORS
 
 
 async def kick_user_job(
     chat_id: int,
     user_id: int,
-    message_id: int,
+    message_id: int | None,
 ):
     """
-    Kick user from chat.
+    Remove a user who did not confirm in time from the chat.
+
+    The job is repeated by its interval trigger, so it cancels itself once
+    there is a final result. Only temporary Telegram errors leave it active.
 
     Args:
         chat_id (int): The ID of the chat.
         user_id (int): The ID of the user to be kicked.
-        message_id (int): The ID of the message to be edited.
+        message_id (int | None): The ID of the welcome message to be edited,
+            None if the message could not be sent.
 
     """
     from sastb.config import ApplicationSettings
     from sastb.modules.bot import BotApp
+    from sastb.modules.bot.utils.kick_user_job_id_generator import (
+        get_kick_user_job_id,
+    )
 
     bot = BotApp().bot
+    scheduler = SchedulerApp()
     settings = ApplicationSettings()  # type: ignore
+    job_id = get_kick_user_job_id(chat_id=chat_id, user_id=user_id)
 
     logger.info(f"Kicking user {user_id} from chat {chat_id}")
-    chat_member = None
     try:
         chat_member = await bot.get_chat_member(
             chat_id=chat_id,
             user_id=user_id,
         )
-    except Exception as get_chat_member_exc:
+    except TEMPORARY_ERRORS as get_chat_member_exc:
         logger.warning(
-            f"Error getting chat member {user_id}: {get_chat_member_exc}"
+            f"Error getting chat member {user_id}, will retry: "
+            f"{get_chat_member_exc}"
         )
+        return
+    except Exception as get_chat_member_exc:
+        logger.error(
+            f"Failed to get chat member {user_id}: {get_chat_member_exc}"
+        )
+        scheduler.cancel_job(job_id)
+        return
 
-    if chat_member is None or isinstance(chat_member, NOT_MEMBERS):
+    if not is_chat_member(chat_member):
         logger.info(f"User {user_id} already left the chat")
+        scheduler.cancel_job(job_id)
+        if message_id is None:
+            return
         try:
             await bot.delete_message(
                 chat_id=chat_id,
@@ -50,16 +72,34 @@ async def kick_user_job(
         return
 
     try:
-        await bot.ban_chat_member(chat_id=chat_id, user_id=user_id)
+        if message_id is None:
+            # The user never got the button, so remove without a ban:
+            # unban removes a current member but allows to join again
+            await bot.unban_chat_member(chat_id=chat_id, user_id=user_id)
+        else:
+            await bot.ban_chat_member(chat_id=chat_id, user_id=user_id)
         logger.info(f"User {user_id} kicked from chat {chat_id}")
+    except TEMPORARY_ERRORS as kick_user_exc:
+        logger.warning(
+            f"Error kicking user {user_id}, will retry: {kick_user_exc}"
+        )
+        return
     except Exception as kick_user_exc:
         logger.error(f"Failed to kick user {user_id}: {kick_user_exc}")
-        await bot.send_message(
-            chat_id=chat_id,
-            text=settings.text_templates.kick_user_error_text.format(
-                user=chat_member.user.mention_html(),
-            ),
-        )
+        scheduler.cancel_job(job_id)
+        try:
+            await bot.send_message(
+                chat_id=chat_id,
+                text=settings.text_templates.kick_user_error_text.format(
+                    user=chat_member.user.mention_html(),
+                ),
+            )
+        except Exception as send_message_exc:
+            logger.error(f"Failed to send message: {send_message_exc}")
+        return
+
+    scheduler.cancel_job(job_id)
+    if message_id is None:
         return
 
     try:

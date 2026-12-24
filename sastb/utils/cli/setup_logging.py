@@ -1,5 +1,6 @@
 __all__ = ("setup_logging",)
 
+import json
 import sys
 from logging import (
     Formatter,
@@ -12,7 +13,6 @@ from logging import (
 )
 from pathlib import Path
 
-import orjson as json
 from loguru import logger
 
 
@@ -66,12 +66,17 @@ class JsonFormatter(Formatter):
 
     def format(self, record) -> str:
         """Format the LogRecord into a JSON string."""
-        return json.dumps({
-            **self.formatMessage(record),
-            "extra": record.__dict__.get("extra", {}),
-            "exception": str(record.exc_info),
-            "@version_log": 1,
-        }, default=str).decode()
+        return json.dumps(
+            {
+                **self.formatMessage(record),
+                "extra": record.__dict__.get("extra", {}),
+                "exception": str(record.exc_info),
+                "@version_log": 1,
+            },
+            default=str,
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
 
 
 def setup_logging():
@@ -86,7 +91,17 @@ def setup_logging():
         "<level>({extra})</level>"
     )
     logger.remove()
-    logger.configure(handlers=[{"sink": sys.stdout, "format": loguru_format}])
+    # NOTE: diagnose prints values of variables in tracebacks, including the
+    #       bot token, so it must stay disabled in every handler
+    logger.configure(
+        handlers=[
+            {
+                "sink": sys.stdout,
+                "format": loguru_format,
+                "diagnose": False,
+            },
+        ],
+    )
 
     logs_file = "logs/app.jsonl"
     Path(logs_file).parent.mkdir(exist_ok=True, parents=True)
@@ -101,6 +116,7 @@ def setup_logging():
         file_handler,
         format="{message}",
         level="INFO",
+        diagnose=False,
     )
 
     errors_file = "logs/errors.jsonl"
@@ -116,4 +132,5 @@ def setup_logging():
         error_file_handler,
         format="{message}",
         level="ERROR",
+        diagnose=False,
     )

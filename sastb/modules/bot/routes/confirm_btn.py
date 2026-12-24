@@ -1,6 +1,6 @@
 __all__ = ("router",)
 
-from datetime import timedelta, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from loguru import logger
@@ -70,16 +70,22 @@ async def confirm_btn_click_handler(
     )
     scheduler.cancel_job(job_id)
 
-    await event.answer(
-        settings.text_templates.button_click_confirmed_member_text,
-        show_alert=True,
-    )
+    try:
+        await event.answer(
+            settings.text_templates.button_click_confirmed_member_text,
+            show_alert=True,
+        )
+    except Exception as e:
+        # E.g. the click is too old, permissions still have to be restored
+        logger.error(f"Failed to answer callback query: {e}")
 
     additional_text = ""
     is_restriction_removed = False
     # Restore only send messages permission
-    # and set a timeout for 30 seconds
+    # and set a timeout for 60 seconds
     # after which the user will be able to use all default permissions
+    # NOTE: Telegram makes a restriction permanent if it ends in less than
+    #       30 seconds, so keep a safe margin here
     try:
         is_restriction_removed = await bot.restrict_chat_member(
             chat_id=event.message.chat.id,
@@ -87,7 +93,7 @@ async def confirm_btn_click_handler(
             permissions=ChatPermissions(
                 can_send_messages=True,
             ),
-            until_date=datetime.now() + timedelta(seconds=30),
+            until_date=datetime.now(UTC) + timedelta(seconds=60),
         )
         logger.info("User permissions restored successfully")
     except Exception as e:

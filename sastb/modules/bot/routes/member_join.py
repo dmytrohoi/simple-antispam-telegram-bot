@@ -1,14 +1,17 @@
 __all__ = ("router",)
 
+import asyncio
 from datetime import timedelta
 from loguru import logger
 
 from aiogram import Bot, Router
+from aiogram.exceptions import TelegramRetryAfter
 from aiogram.types import (
     ChatMemberUpdated,
     ChatPermissions,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
+    Message,
 )
 from aiogram.utils.chat_member import ADMINS
 from aiogram.filters.chat_member_updated import ChatMemberUpdatedFilter
@@ -19,6 +22,7 @@ from apscheduler.triggers.interval import IntervalTrigger
 from sastb.config.config import ApplicationSettings
 from sastb.modules.scheduler import SchedulerApp
 from sastb.modules.scheduler.routes import kick_user_job
+from sastb.utils.telegram_errors import TEMPORARY_ERRORS
 
 from ..utils.verify_user_callback import VerifyUserCallback
 from ..utils.kick_user_job_id_generator import get_kick_user_job_id
@@ -27,6 +31,58 @@ from ..utils.kick_user_job_id_generator import get_kick_user_job_id
 router = Router(
     name="member_join",
 )
+
+SEND_ATTEMPTS = 3
+SEND_RETRY_DELAY = 2  # seconds
+SEND_RETRY_MAX_DELAY = 30  # seconds
+
+
+async def send_welcome_message(
+    event: "ChatMemberUpdated",
+    settings: "ApplicationSettings",
+) -> "Message | None":
+    """
+    Send the message with the confirm button, retry on temporary errors.
+
+    Args:
+        event (ChatMemberUpdated): The join event.
+        settings (ApplicationSettings): The application settings.
+
+    Returns:
+        Message | None: The sent message, None if it could not be sent.
+
+    """
+    user = event.new_chat_member.user
+    for attempt in range(1, SEND_ATTEMPTS + 1):
+        try:
+            return await event.answer(
+                text=settings.text_templates.welcome_message_text.format(
+                    user=user.mention_html(),
+                ),
+                reply_markup=InlineKeyboardMarkup(
+                    inline_keyboard=[[
+                        InlineKeyboardButton(
+                            text=settings.text_templates.confirm_button_text,
+                            callback_data=VerifyUserCallback(
+                                user_id=user.id
+                            ).pack()
+                        ),
+                    ]],
+                ),
+            )
+        except TEMPORARY_ERRORS as e:
+            logger.warning(f"Welcome message attempt {attempt} failed: {e}")
+            if attempt == SEND_ATTEMPTS:
+                break
+            delay = SEND_RETRY_DELAY
+            if isinstance(e, TelegramRetryAfter):
+                delay = min(e.retry_after, SEND_RETRY_MAX_DELAY)
+            await asyncio.sleep(delay)
+        except Exception as e:
+            logger.error(f"Welcome message rejected: {e}")
+            break
+
+    return None
 
 
 @router.chat_member(ChatMemberUpdatedFilter(IS_NOT_MEMBER >> IS_MEMBER))
@@ -81,39 +137,45 @@ async def member_join_handler(
         except Exception as e:
             logger.error(f"Failed to restrict user: {e}")
 
-    # Send welcome message and start scheduled task to kick user
-    new_message = await event.answer(
-        text=settings.text_templates.welcome_message_text.format(
-            user=event.new_chat_member.user.mention_html(),
-        ),
-        reply_markup=InlineKeyboardMarkup(
-            inline_keyboard=[[
-                InlineKeyboardButton(
-                    text=settings.text_templates.confirm_button_text,
-                    callback_data=VerifyUserCallback(
-                        user_id=event.new_chat_member.user.id
-                    ).pack()
-                ),
-            ]],
-        ),
-    )
-    logger.info(f"Welcome message sent: {new_message.message_id}")
-
-    # Schedule task to kick user after 5 minutes
     job_id = get_kick_user_job_id(
         chat_id=event.chat.id,
         user_id=event.new_chat_member.user.id,
     )
-    scheduler.schedule_job(
-        job_id=job_id,
-        func=kick_user_job,
-        kwargs={
-            "chat_id": event.chat.id,
-            "user_id": event.new_chat_member.user.id,
-            "message_id": new_message.message_id,
-        },
-        trigger=IntervalTrigger(
-            minutes=settings.default_settings.remove_user_after,
-        ),
-    )
-    logger.info(f"Scheduled job: {job_id}")
+
+    def schedule_kick(message_id: int | None):
+        scheduler.schedule_job(
+            job_id=job_id,
+            func=kick_user_job,
+            kwargs={
+                "chat_id": event.chat.id,
+                "user_id": event.new_chat_member.user.id,
+                "message_id": message_id,
+            },
+            trigger=IntervalTrigger(
+                minutes=settings.default_settings.remove_user_after,
+            ),
+        )
+
+    # Schedule the kick first, so the user is checked even if the welcome
+    # message cannot be sent or the bot stops in between
+    schedule_kick(message_id=None)
+
+    new_message = await send_welcome_message(event, settings)
+    if not new_message:
+        logger.error(
+            f"No welcome message for user {event.new_chat_member.user.id}, "
+            "the user will be removed without a ban"
+        )
+        return
+    logger.info(f"Welcome message sent: {new_message.message_id}")
+
+    if not scheduler.get_job(job_id):
+        # The user left while the message was being sent
+        logger.info("Job is already cancelled, removing welcome message")
+        try:
+            await new_message.delete()
+        except Exception as e:
+            logger.error(f"Failed to delete message: {e}")
+        return
+
+    schedule_kick(message_id=new_message.message_id)
