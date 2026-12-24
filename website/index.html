@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simple antispam bot</title>
+<meta name="description" content="A small doorkeeper bot for your Telegram group. New members press a button to get in. Accounts that stay silent are banned.">
+<link rel="canonical" href="https://antispam.hoid.dev/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://antispam.hoid.dev/">
+<meta property="og:title" content="New members knock first">
+<meta property="og:description" content="A small doorkeeper bot for your Telegram group. New members press a button to get in. Accounts that stay silent are banned.">
+<meta property="og:image" content="https://antispam.hoid.dev/icon-512.png">
+<meta property="og:image:alt" content="Two eyes looking out from behind an open door">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&family=Unbounded:wght@600;700&display=swap">
+<style>
+:root{color-scheme:light dark;
+--sky:light-dark(#ffc21a,#1c1036);--on-sky:light-dark(#2a1840,#fff4d6);--wall:light-dark(#2a1840,#5a3a94);--slab:light-dark(#2a1840,#0f0720);
+--hall:light-dark(#ff8f6b,#7a2f3f);--on-hall:light-dark(#2a1840,#fff1ea);
+--panel:light-dark(#d8c9f7,#33205a);--on-panel:light-dark(#2a1840,#f3ecff);--panel2:light-dark(#efe7ff,#452d78);
+--stairs:light-dark(#fff6dc,#221340);--ink:light-dark(#2a1840,#f6f0ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:#170b2a;color:var(--ink);font:17px/1.55 Onest,system-ui,sans-serif;overflow-x:clip}
+.wrap{width:min(1160px,100% - 40px);margin-inline:auto}
+h1,h2{font-family:Unbounded,Onest,sans-serif;letter-spacing:-.03em;text-wrap:balance;margin:0}
+h1{font-weight:700;font-size:clamp(2.1rem,7.4vw,4.3rem);line-height:1.02}
+h2{font-weight:600;font-size:clamp(1.5rem,4.4vw,2.6rem);line-height:1.12}
+h3{font-size:1.2rem;line-height:1.3;font-weight:600;margin:0}
+p{margin:0;max-width:60ch}a{color:inherit;text-underline-offset:.2em}
+button,input,textarea{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid #fff;outline-offset:2px;box-shadow:0 0 0 6px #6a3fc0}
+.floor{border-top:20px solid var(--slab);padding-block:clamp(52px,8vw,96px)}
+.big{display:inline-block;min-height:48px;border:0;border-radius:14px;padding:11px 22px;font-weight:600;text-decoration:none;background:#2a1840;color:#fff}
+
+/* street */
+#street{background:var(--sky);color:var(--on-sky);overflow:hidden}
+nav{display:flex;flex-wrap:wrap;gap:4px 22px;padding:14px 0;align-items:center}nav b{margin-right:auto;font-weight:600;display:flex;gap:10px;align-items:center}.logo{flex:none;width:38px;height:38px;border-radius:10px;overflow:hidden}.logo svg{display:block}
+.hero{display:grid;gap:28px}
+.pitch{display:grid;gap:18px;justify-items:start;align-content:center}
+.pitch p{font-size:1.15rem;max-width:40ch}
+.pitch .big{background:var(--on-sky);color:var(--sky)}
+.stage{max-width:720px;width:100%;margin-inline:auto}
+.ask{position:relative;background:#fff;color:#2a1840;border-radius:20px;padding:14px 18px 16px;width:min(400px,100%);margin:0 auto 20px 8%;display:grid;gap:10px}
+.ask::after{content:"";position:absolute;left:44%;bottom:-17px;border:solid transparent;border-width:18px 14px 0 0;border-top-color:#fff}
+.ask header{display:flex;justify-content:space-between;gap:12px;font-size:.92rem;color:#5f4f74}.ask header b{color:#6234b8}
+#clock{font-variant-numeric:tabular-nums}
+#say{white-space:pre-line;overflow-wrap:anywhere;min-height:3.1em}
+.bar{height:6px;border-radius:3px;background:#eae2f7;overflow:hidden}.bar i{display:block;height:100%;background:#e2492a;transform-origin:left}
+.keys{display:flex;flex-wrap:wrap;gap:8px}.keys button{flex:1 1 150px;min-height:48px;border-radius:12px;border:2px solid #2a1840;background:none;font-weight:600;padding:8px 12px;overflow-wrap:anywhere}
+.keys #yes{background:#2a1840;color:#fff}.keys button:disabled{opacity:.4;cursor:default}
+.stage svg{display:block;width:100%;height:auto;overflow:visible}
+.who{transition:transform .75s cubic-bezier(.4,.1,.4,1)}.who.fall{transition:transform .7s cubic-bezier(.6,0,1,.6)}
+.who.walk .bob{animation:bob .25s ease-in-out infinite alternate}@keyframes bob{to{transform:translateY(-6px) rotate(3deg)}}
+#leaf{transform-origin:252px 0;transition:transform .35s}.open #leaf{transform:scaleX(.14)}
+#fl,#fr{transition:transform .22s}#fl{transform-origin:78px 432px}#fr{transform-origin:182px 432px}.drop #fl{transform:rotate(82deg)}.drop #fr{transform:rotate(-82deg)}
+#pup{transition:transform .25s}
+.news{position:relative;z-index:1;margin-top:-1px;background:var(--wall);color:#fff;border-radius:0}
+.news p{padding:14px 0;min-height:56px;max-width:none}
+
+/* hall */
+#hall{background:var(--hall);color:var(--on-hall)}
+.rail{margin-top:44px;border-top:8px solid var(--slab);display:grid;gap:22px 26px;padding-inline:6px}
+.tag{position:relative;background:var(--c);color:#2a1840;border-radius:0 0 26px 26px;padding:104px 20px 26px;display:grid;gap:8px;align-content:start;transform-origin:50% 46px;rotate:var(--r);margin-top:-8px}
+.tag::before{content:"";position:absolute;top:16px;left:50%;width:64px;height:64px;margin-left:-32px;border-radius:50%;background:var(--hall)}
+.tag::after{content:"";position:absolute;top:0;left:50%;width:14px;height:26px;margin-left:14px;background:var(--hall);transform:skewX(-24deg)}
+.tag:hover{animation:swing .9s ease-in-out}@keyframes swing{25%{transform:rotate(4deg)}55%{transform:rotate(-3deg)}80%{transform:rotate(1.4deg)}}
+
+/* control room */
+#control{background:var(--panel);color:var(--on-panel)}
+.desk{margin-top:36px;display:grid;gap:28px}
+.box{background:var(--panel2);border-radius:26px;padding:clamp(18px,3vw,32px);display:grid;gap:22px;align-content:start}
+label{display:grid;gap:8px;font-weight:600}
+.dial{display:grid;grid-template-columns:104px 1fr;gap:18px;align-items:center}
+.dial svg{width:104px;height:104px}
+input[type=text],textarea{width:100%;font-size:17px;font-weight:400;background:var(--panel);border:2px solid var(--on-panel);border-radius:12px;padding:10px 12px}
+textarea{resize:vertical;min-height:88px}input[type=range]{width:100%;height:44px;accent-color:#e2492a}
+.hint{font-weight:400;font-size:.94rem}.hint.bad{font-weight:600;background:#b3301c;color:#fff;border-radius:8px;padding:6px 10px}
+.printer{align-self:start}.slot{background:#170b2a;height:22px;border-radius:11px}
+.tape{background:#fff;color:#2a1840;margin:-11px 22px 0;padding:30px 20px 34px;clip-path:polygon(0 0,100% 0,100% calc(100% - 12px),95% 100%,90% calc(100% - 12px),85% 100%,80% calc(100% - 12px),75% 100%,70% calc(100% - 12px),65% 100%,60% calc(100% - 12px),55% 100%,50% calc(100% - 12px),45% 100%,40% calc(100% - 12px),35% 100%,30% calc(100% - 12px),25% 100%,20% calc(100% - 12px),15% 100%,10% calc(100% - 12px),5% 100%,0 calc(100% - 12px))}
+pre{margin:0;font:14px/1.6 ui-monospace,Menlo,monospace}.tape pre{white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:18px}
+.feed{animation:feed .45s steps(6)}@keyframes feed{from{transform:translateY(-26px)}}
+.printer{overflow:hidden}
+
+/* stairs */
+#setup{background:var(--stairs);padding-bottom:0}
+#setup .wrap p{margin-top:14px}
+.steps{list-style:none;margin:44px 0 0;padding:0}
+.steps li{margin-left:calc(var(--i)*clamp(14px,7vw,110px) + max(20px,(100% - 1160px)/2));background:var(--c);color:#fff;padding:26px max(20px,calc((100vw - 1160px)/2)) 32px 28px;display:grid;gap:10px;border-radius:18px 0 0 0;margin-top:-1px}
+.steps pre{background:#170b2a;color:#f6f0ff;border-radius:12px;padding:14px 16px;overflow-x:auto;max-width:640px}
+.steps h3{font-family:Unbounded,Onest,sans-serif}
+
+/* basement */
+#basement{background:#170b2a;color:#efe6ff;border:0;padding-bottom:0}
+.facts{list-style:none;padding:0;margin:36px 0 0;display:grid;gap:22px 44px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
+.facts b{display:block;font-size:1.15rem;color:#ffc21a}
+#basement{overflow:hidden}#pile{display:block;width:max(100%,820px);height:auto;margin-top:36px}
+.end{background:#0f0720;padding:26px 0 30px;color:#cdbfe6}.end p+p{margin-top:6px}
+@media(max-width:480px){nav{font-size:14px;column-gap:12px}nav b{gap:8px}.logo{width:30px;height:30px;border-radius:8px}.ask{margin-left:0}}
+@media(min-width:560px){.rail{grid-template-columns:1fr 1fr}}@media(min-width:1000px){.rail{grid-template-columns:repeat(4,1fr)}}
+@media(min-width:760px){.desk{grid-template-columns:1.1fr 1fr}}
+@media(min-width:1000px){.hero{grid-template-columns:.82fr 1fr;column-gap:40px}.pitch{padding-bottom:90px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<div id="street">
+  <nav class="wrap"><b><span class="logo" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path fill="#ff8f6b" d="M0 0h64v64H0z"/><path d="M13 64V13h34v51z" fill="#2a1840"/><path d="M31 13 51 7v57H31z" fill="#14a39a"/><path d="M35 19l12-3.200V31l-12 1.500zM35 38l12-1v20H35z" fill="#0f857e"/><circle cx="35" cy="35.2" r="2.3" fill="#ffc21a"/><circle cx="18" cy="31" r="3.7" fill="#fff"/><circle cx="18.8" cy="31.3" r="1.7" fill="#2a1840"/><circle cx="26" cy="31" r="3.7" fill="#fff"/><circle cx="26.8" cy="31.3" r="1.7" fill="#2a1840"/></svg></span>Simple antispam bot</b><a href="#setup">Set it up</a><a href="https://github.com/dmytrohoi/simple-antispam-telegram-bot">GitHub</a></nav>
+  <div class="wrap hero">
+    <div class="pitch">
+      <h1>New members knock first</h1>
+      <p>A small doorkeeper bot for your Telegram group. Press the button and you're in. Stay silent and the floor opens.</p>
+      <a class="big" href="#setup">Set it up</a>
+    </div>
+    <div class="stage">
+      <div class="ask">
+        <header><b>Antispam bot</b><span id="clock"></span></header>
+        <div id="say"></div>
+        <div class="bar"><i id="fill"></i></div>
+        <div class="keys"><button id="yes"></button><button id="no">Stay silent</button></div>
+      </div>
+      <svg id="scene" viewBox="0 118 680 362" role="img" aria-label="A visitor stands on a trapdoor in front of a house. Behind the door, group members are having a party.">
+        <g id="set"></g><g id="cast"></g>
+        <g><rect id="fl" x="78" y="430" width="52" height="9" fill="#e2492a"/><rect id="fr" x="130" y="430" width="52" height="9" fill="#e2492a"/></g>
+      </svg>
+    </div>
+  </div>
+  <div class="news"><p class="wrap" id="news" aria-live="polite"></p></div>
+</div>
+
+<section class="floor" id="hall" style="border-top:0"><div class="wrap">
+  <h2>Four ways it can go</h2>
+  <div class="rail">
+    <div class="tag" style="--c:#fff;--r:-1.6deg"><h3>They press the button</h3><p>They can write straight away. Photos and the rest follow a minute later.</p></div>
+    <div class="tag" style="--c:#ffc21a;--r:1.2deg"><h3>They stay silent</h3><p>The bot bans them when the time is up, and says so in the chat.</p></div>
+    <div class="tag" style="--c:#b8ecdf;--r:-.8deg"><h3>They change their mind</h3><p>If they leave first, the bot deletes its message. Nothing is left behind.</p></div>
+    <div class="tag" style="--c:#e3d6ff;--r:1.7deg"><h3>Someone else presses</h3><p>They get a note that the button isn't for them. No helping friends in.</p></div>
+  </div>
+</div></section>
+
+<section class="floor" id="control"><div class="wrap">
+  <h2>Run the door your way</h2>
+  <p style="margin-top:14px">Turn the dial and write your own welcome. The printer gives you the lines for your <code>.env</code> file, and the door upstairs uses them right away.</p>
+  <div class="desk">
+    <div class="box">
+      <div class="dial"><svg viewBox="0 0 104 104" aria-hidden="true"><circle cx="52" cy="52" r="48" fill="#fff" stroke="#2a1840" stroke-width="7"/><path id="wedge" fill="#e2492a"/><circle cx="52" cy="52" r="5" fill="#2a1840"/></svg>
+        <label for="min"><span>Time to answer: <output id="minOut"></output></span><input id="min" type="range" min="1" max="30" value="5"></label></div>
+      <label for="wel">Welcome message<textarea id="wel" aria-describedby="welHint"></textarea><span class="hint" id="welHint"></span></label>
+      <label for="btn">Button<input id="btn" type="text" maxlength="60"></label>
+    </div>
+    <div class="printer"><div class="slot"></div><div class="tape" id="tape"><pre id="env"></pre><button class="big" id="copy">Copy settings</button></div></div>
+  </div>
+</div></section>
+
+<section class="floor" id="setup"><div class="wrap">
+  <h2>Four steps down to a working bot</h2>
+  <p>You need a Linux server with Docker or Podman, and a public HTTPS address that forwards to port 8080.</p></div>
+  <ol class="steps">
+    <li style="--i:0;--c:#7a4fd0"><h3>1. Create the bot</h3><p>Ask <a href="https://t.me/BotFather">@BotFather</a> for a new bot and keep the token it gives you.</p></li>
+    <li style="--i:1;--c:#6239b3"><h3>2. Get the code, fill in the settings</h3><pre>git clone https://github.com/dmytrohoi/simple-antispam-telegram-bot.git
+cd simple-antispam-telegram-bot
+cp .env.template .env</pre><p>Put in your token, your address, your Telegram ID and a random webhook secret.</p></li>
+    <li style="--i:2;--c:#47288a"><h3>3. Start it</h3><pre>docker compose -f compose.prod.yml up -d</pre></li>
+    <li style="--i:3;--c:#2f1a5e"><h3>4. Put it on the door</h3><p>Add it to your group and make it an administrator that can ban users. If a stranger adds it to their group, it leaves.</p></li>
+  </ol>
+</section>
+
+<section class="floor" id="basement"><div class="wrap">
+  <h2 id="count"></h2>
+  <ul class="facts">
+    <li><b>It only guards the door</b>It checks people when they join. It doesn't read messages or filter what members post.</li>
+    <li><b>Someone can still press</b>It stops accounts that never answer. A spammer who presses the button gets in.</li>
+    <li><b>Muting needs a supergroup</b>In a basic group the button works, but new members can write before pressing it.</li>
+    <li><b>It's your building</b>You run it yourself. It stores the checks still waiting, and its logs contain Telegram user IDs.</li>
+  </ul></div>
+  <svg id="pile" viewBox="0 0 1200 230" aria-hidden="true"></svg>
+  <div class="end"><div class="wrap"><p>Free and open source under the MIT licence. Made in Ukraine during the war.</p>
+  <p>If it helps you, please <a href="https://war.ukraine.ua">support the Ukrainian army</a> or <a href="https://buymeacoffee.com/dmytrohoi">buy the author a coffee</a>.</p></div></div>
+</section>
+<script>{
+const $=i=>document.getElementById(i),D='#2a1840',calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+$('wel').value='Welcome {user}!\nPlease click button below ⤵️';$('btn').value="I'm not a bot";
+// ---- characters, drawn standing on 0,0
+const legs=(c)=>`<path d="M-11-26V0M11-26V0" stroke="${c}" stroke-width="10" stroke-linecap="round"/>`;
+const HAIR={curls:c=>[-24,-14,0,14,24].map((x,i)=>`<circle cx="${x}" cy="${[-104,-119,-125,-119,-104][i]}" r="13" fill="${c}"/>`).join(''),
+ bun:c=>`<circle cx="0" cy="-134" r="12" fill="${c}"/><path d="M-26-100a26 26 0 0 1 52 0q-26-16-52 0" fill="${c}"/>`,
+ cap:c=>`<path d="M-26-104a26 24 0 0 1 52 0h16v7h-68z" fill="${c}"/>`,
+ beard:c=>`<path d="M-25-98q3 34 25 34t25-34q-10 12-25 12t-25-12" fill="${c}"/><path d="M-25-104a25 22 0 0 1 50 0q-25-10-50 0" fill="${c}"/>`};
+const person=(p)=>{const back=p.h==='curls'?HAIR.curls(p.c):'',front=p.h==='curls'?`<path d="M-24-104q24-18 48 0v-8q-24-18-48 0z" fill="${p.c}"/>`:HAIR[p.h](p.c);
+ return `${legs(D)}${back}<path d="M-28-22v-28a28 28 0 0 1 56 0v28z" fill="${p.s}"/><circle cy="-98" r="25" fill="${p.k}"/>${front}<circle cx="-8" cy="-98" r="3.4" fill="${D}"/><circle cx="10" cy="-98" r="3.4" fill="${D}"/><path d="M-6-87q7 7 14 0" stroke="${D}" stroke-width="3" fill="none" stroke-linecap="round"/>`};
+const robot=(p,sign=true)=>`${legs('#8d99ab')}<rect x="-29" y="-68" width="58" height="46" rx="8" fill="${p.s}"/><path d="M0-122v-16" stroke="#8d99ab" stroke-width="5"/><circle cy="-141" r="7" fill="#e2492a"/><rect x="-32" y="-122" width="64" height="48" rx="12" fill="#c9d2de"/><rect x="-23" y="-108" width="46" height="17" rx="8" fill="${D}"/><circle cx="-10" cy="-99.500" r="5" fill="#ff5d3a"/><circle cx="10" cy="-99.500" r="5" fill="#ff5d3a"/><path d="M-14-82h28" stroke="${D}" stroke-width="4" stroke-dasharray="5 4"/>${sign?`<g transform="rotate(-7)"><rect x="-44" y="-62" width="88" height="34" rx="5" fill="#fff" stroke="${D}" stroke-width="4"/><text y="-38" text-anchor="middle" font-family="Unbounded,sans-serif" font-weight="700" font-size="17" fill="#c23a1e">${p.t}</text></g>`:''}`;
+const P=[{n:'Olena',h:'curls',c:'#7a2f1d',s:'#14a39a',k:'#f3c19d'},{n:'Crypto King',bot:1,s:'#5b7cc4',t:'x100!'},{n:'Taras',h:'beard',c:'#3a2417',s:'#3c6df0',k:'#e8b08a'},{n:'Free Prizes',bot:1,s:'#c45b93',t:'WIN!'},{n:'Amina',h:'bun',c:'#20131a',s:'#ff6fa3',k:'#a8693f'},{n:'Hot Deals 24',bot:1,s:'#4d9c62',t:'-90%'},{n:'Ivan',h:'cap',c:'#e2492a',s:'#8a5bd6',k:'#f5cdb0'}];
+const art=p=>p.bot?robot(p):person(p);
+// ---- the house
+const plant=(x,y,s=1)=>`<g transform="translate(${x} ${y}) scale(${s})"><path d="M0-18q-26-14-22-44q22 8 22 44q0-46 20-56q10 34-20 56" fill="#1f8f5a"/><circle cx="-13" cy="-40" r="6" fill="#e2492a"/><circle cx="13" cy="-50" r="6" fill="#e2492a"/><path d="M-16-20h32l-5 20h-22z" fill="#c8643c"/></g>`;
+const flags=[...Array(9)].map((_,i)=>{const x=372+i*34,y=212+Math.sin(i/8*Math.PI)*20;return `<path d="M${x-12} ${y}h24l-12 24z" fill="${['#e2492a','#14a39a','#7a4fd0','#ff6fa3'][i%4]}"/>`}).join('');
+$('set').innerHTML=`<circle cx="606" cy="150" r="74" style="fill:light-dark(#ffe38f,#fff4d6)"/>
+<g style="fill:var(--wall)"><path d="M232 490V182l214-54 234 54v308z"/><path d="M-3000 438h3078v52h-3078zM182 438h54v52h-54zM676 438h3000v52h-3000z"/></g>
+<path d="M78 438h104v52H78z" fill="#12081f"/><path d="M92 438v52M168 438v52M92 456h76M92 474h76" stroke="#5a3a94" stroke-width="4"/>
+<rect x="352" y="200" width="312" height="238" rx="6" fill="#fff0c2"/><path d="M352 402h312v36H352z" fill="#f2b879"/><path d="M358 208q150 46 300 0" fill="none" stroke="${D}" stroke-width="3"/>${flags}
+${plant(376,404,.9)}${plant(644,404,1.1)}
+<rect x="252" y="262" width="82" height="176" fill="#ffd765"/><g id="leaf"><rect x="252" y="262" width="82" height="176" rx="4" fill="#14a39a"/><rect x="264" y="276" width="58" height="60" rx="4" fill="#0f857e"/><rect x="264" y="348" width="58" height="72" rx="4" fill="#0f857e"/><circle cx="322" cy="354" r="6" fill="#ffc21a"/></g>
+<g transform="translate(293 224)"><path d="M0-26v-12" stroke="#fff" stroke-width="5"/><circle cy="-41" r="6" fill="#ffc21a"/><rect x="-40" y="-27" width="80" height="50" rx="16" fill="#fff"/><circle cx="-16" cy="-3" r="12" fill="${D}"/><circle cx="16" cy="-3" r="12" fill="${D}"/><g id="pup" fill="#fff"><circle cx="-16" cy="-3" r="5"/><circle cx="16" cy="-3" r="5"/></g><path id="mouth" d="M-10 15h20" stroke="${D}" stroke-width="4" stroke-linecap="round" fill="none"/></g>`;
+// ---- the game
+let now=-1,cur,node,left,tick,busy=true,drops=0,run=0;const inside=[];
+const wait=ms=>new Promise(r=>setTimeout(r,calm?Math.min(ms,30):ms));
+const put=(g,x,y=432)=>g.style.transform=`translate(${x}px,${y}px)`;
+const total=()=>$('min').value*60;
+const clock=()=>{$('clock').textContent=`${Math.floor(left/60)}:${String(Math.floor(left%60)).padStart(2,'0')} left`;$('fill').style.transform=`scaleX(${left/total()})`};
+const face=(x,y,m)=>{$('pup').style.transform=`translate(${x}px,${y}px)`;$('mouth').setAttribute('d',m)};
+const words=()=>{$('say').textContent=$('wel').value.replaceAll('{user}',cur.n);$('yes').textContent=$('btn').value||' '};
+const add=(p,x)=>{const g=document.createElementNS('http://www.w3.org/2000/svg','g');g.setAttribute('class','who');g.innerHTML=`<g class="bob">${art(p)}</g>`;put(g,x);$('cast').append(g);return g};
+const keys=on=>{busy=!on;$('yes').disabled=$('no').disabled=!on};
+const SLOTS=[400,452,504,556,608];
+const seat=()=>inside.forEach((g,i)=>put(g,SLOTS[i],i%2?436:428));
+async function next(){
+  now=(now+1)%P.length;cur=P[now];left=total();words();clock();keys(false);face(-5,2,'M-10 15h20');
+  node=add(cur,-190);node.classList.add('walk');node.getBoundingClientRect();put(node,130);
+  $('news').textContent=cur.bot?`${cur.n} is at the door. It won't answer, but you can press the button for it.`:`${cur.n} is at the door and can't write yet. You decide.`;
+  await wait(750);node.classList.remove('walk');keys(true);if(cur.bot)count(6000);
+}
+function count(ms){clearInterval(tick);const s=left/(ms/100);tick=setInterval(()=>{left=Math.max(0,left-s);clock();if(!left)out()},100)}
+async function enter(){
+  if(busy)return;keys(false);clearInterval(tick);const me=cur,g=node;
+  $('say').textContent=`Welcome ${me.n}!\nYou are now a member.`;face(4,3,'M-11 11q11 10 22 0');
+  $('scene').classList.add('open');g.classList.add('walk');put(g,293);await wait(700);
+  if(inside.length>=SLOTS.length)inside.shift().remove();inside.push(g);seat();await wait(760);
+  $('scene').classList.remove('open');g.classList.remove('walk');
+  $('news').textContent=me.bot?`${me.n} pressed the button, so it's in. The bot only guards the door.`:`${me.n} is in and can write now.`;
+  await wait(me.bot?2600:1500);next();
+}
+async function out(){
+  if(busy)return;keys(false);clearInterval(tick);left=0;clock();const me=cur,g=node;
+  $('say').textContent=`${me.n} has been kicked from the group.`;face(-5,5,'M-11 17q11-9 22 0');
+  $('scene').classList.add('drop');await wait(180);g.classList.add('fall');put(g,130,680);await wait(760);
+  $('scene').classList.remove('drop');g.remove();drops++;pile(me);
+  $('news').innerHTML='';$('news').append(`${me.n} is gone. `,Object.assign(document.createElement('a'),{href:'#basement',textContent:'See what the basement looks like'}));
+  await wait(2000);next();
+}
+$('yes').onclick=enter;$('no').onclick=()=>{$('no').disabled=true;count(cur.bot?700:1800)};
+// ---- basement
+const spots=[];for(let r=0;r<3;r++)for(let i=0;i<13-r*4;i++)spots.push([90+r*165+i*86,232-r*46,((i*47+r*31)%50)-25]);
+const heap=P.filter(p=>p.bot);let filled=0;
+function pile(p){
+  if(p&&filled<spots.length){const[x,y,a]=spots[filled++],g=document.createElementNS('http://www.w3.org/2000/svg','g');g.setAttribute('transform',`translate(${x} ${y}) rotate(${a})`);g.innerHTML=p.bot?robot(p,filled%5<2):person(p);$('pile').append(g)}
+  $('count').textContent=drops?`Down here with the ${drops===1?'one':drops} you dropped`:'What to know before you start';
+}
+for(let i=0;i<15;i++)pile(heap[i%3]);
+// ---- control room
+const q=s=>'"'+s.replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/\n/g,'\\n')+'"';
+function settings(){
+  const n=+$('min').value,w=$('wel').value,bad=/[{}]/.test(w.replaceAll('{user}',''));
+  $('minOut').textContent=n+(n===1?' minute':' minutes');
+  const a=n/30*2*Math.PI-1e-3;$('wedge').setAttribute('d',`M52 52V11A41 41 0 ${a>Math.PI?1:0} 1 ${52+41*Math.sin(a)} ${52-41*Math.cos(a)}Z`);
+  $('welHint').className='hint'+(bad?' bad':'');
+  $('welHint').textContent=bad?'Remove the extra { or }. Only {user} can be in braces.':w.includes('{user}')?"{user} becomes the new member's name.":'Add {user} to mention the new member by name.';
+  $('env').textContent=`sastb_default_settings__remove_user_after=${n}\nsastb_text_templates__welcome_message_text=${q(w)}\nsastb_text_templates__confirm_button_text=${q($('btn').value)}`;
+  $('copy').textContent='Copy settings';if(!busy){clearInterval(tick);left=total();words();clock();if(cur.bot)count(6000);$('no').disabled=false}
+}
+for(const i of['min','wel','btn']){$(i).addEventListener('input',settings);$(i).addEventListener('change',()=>{const t=$('tape');t.classList.remove('feed');t.offsetWidth;t.classList.add('feed')})}
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('env').textContent);$('copy').textContent='Copied settings'}catch{getSelection().selectAllChildren($('env'));$('copy').textContent='Selected, now press copy'}};
+for(const p of[P[6],P[4]]){const g=add(p,0);inside.push(g)}seat();
+settings();next();
+}</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script></body></html>

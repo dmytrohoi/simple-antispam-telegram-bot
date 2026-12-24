@@ -23,6 +23,8 @@ class Settings(BaseSettings):
         env_prefix="sastb_",
         case_sensitive=True,
         extra="ignore",
+        # Do not print the token in validation errors
+        hide_input_in_errors=True,
     )
 
     administrators: Annotated[list[int], NoDecode] = Field(

@@ -40,6 +40,11 @@ async def member_left_handler(
     scheduler = SchedulerApp()
 
     logger.info(f"Member left: {event.new_chat_member.user.id}")
+
+    if event.from_user.id == bot.id:
+        logger.info("Removed by this bot, kick job does the cleanup")
+        return
+
     job: Job | None = scheduler.get_job(
         job_id=get_kick_user_job_id(
             chat_id=event.chat.id,
@@ -54,6 +59,10 @@ async def member_left_handler(
     logger.info(f"Job removed: {job.id}")
 
     message_id = job.kwargs["message_id"]
+    if message_id is None:
+        logger.info("No welcome message to remove")
+        return
+
     is_message_deleted = False
     try:
         is_message_deleted = await bot.delete_message(

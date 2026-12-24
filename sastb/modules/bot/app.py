@@ -45,7 +45,7 @@ class BotApp(metaclass=Singleton):
 
         session = AiohttpSession()
         self.bot = Bot(
-            self.config.token,
+            self.config.token.get_secret_value(),
             session=session,
             default=DefaultBotProperties(parse_mode=ParseMode.HTML),
         )
@@ -55,7 +55,9 @@ class BotApp(metaclass=Singleton):
         try:
             result = await self.bot.set_webhook(
                 url=self.config.webhook_url,
-                secret_token=self.config.webhook_secret_token,
+                secret_token=(
+                    self.config.webhook_secret_token.get_secret_value()
+                ),
                 allowed_updates=[
                     "chat_member",
                     "my_chat_member",
@@ -86,6 +88,7 @@ class BotApp(metaclass=Singleton):
                     can_post_stories=False,
                     can_edit_stories=False,
                     can_delete_stories=False,
+                    can_send_welcome_messages=False,
                 ),
             )
             logger.info(f"Default administrator rights set: {result}")
@@ -109,7 +112,7 @@ class BotApp(metaclass=Singleton):
         webhook_requests_handler = SimpleRequestHandler(
             dispatcher=self.dispatcher,
             bot=self.bot,
-            secret_token=self.config.webhook_secret_token,
+            secret_token=self.config.webhook_secret_token.get_secret_value(),
         )
         webhook_requests_handler.register(app, path=self.config.webhook_path)
 
