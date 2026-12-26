@@ -1,7 +1,7 @@
 [project]
-name = "simple-antispam-telegram-bot"
+name = "doorty"
 version = "1.0.0"
-description = "Simple Antispam Telegram Bot based on Aiogram"
+description = "Doorty, a Telegram group antispam bot"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
@@ -20,5 +20,12 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
     "ruff>=0.17.8",
 ]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]

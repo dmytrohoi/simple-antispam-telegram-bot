@@ -1,12 +1,14 @@
-name: sastb-prod
+name: doorty
 
 services:
-  application:
-    container_name: application
+  doorty:
+    container_name: doorty
     build: .
     restart: always
     ports:
-      - "8080:8080"
+      # Only for a reverse proxy on this computer. For a proxy on another one
+      # use "8080:8080" and close the port for everybody else
+      - "127.0.0.1:8080:8080"
     volumes:
       - '.docker/app/logs:/opt/app/logs'
       - '.docker/app/db:/opt/app/db'
