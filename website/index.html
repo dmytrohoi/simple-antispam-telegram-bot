@@ -97,12 +97,111 @@ pre{margin:0;font:14px/1.6 ui-monospace,Menlo,monospace}.tape pre{white-space:pr
 .facts{list-style:none;padding:0;margin:36px 0 0;display:grid;gap:22px 44px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
 .facts b{display:block;font-size:1.15rem;color:#ffc21a}
 #basement{overflow:hidden}#pile{display:block;width:max(100%,820px);height:auto;margin-top:36px}
-.end{background:#0f0720;padding:26px 0 30px;color:#cdbfe6}.end p+p{margin-top:6px}
 @media(max-width:480px){nav{font-size:14px;column-gap:12px}nav b{gap:8px}.logo{width:30px;height:30px;border-radius:8px}.ask{margin-left:0}}
 @media(min-width:560px){.rail{grid-template-columns:1fr 1fr}}@media(min-width:1000px){.rail{grid-template-columns:repeat(4,1fr)}}
 @media(min-width:760px){.desk{grid-template-columns:1.1fr 1fr}}
 @media(min-width:1000px){.hero{grid-template-columns:.82fr 1fr;column-gap:40px}.pitch{padding-bottom:90px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}
+.orty-links, .orty-meta { --orty-bg: #0f0720; --orty-ink: #efe6ff; }
+/* orty:start */
+.orty-links {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: clamp(14px, 7vw, 62px);
+  padding: 12px 8px;
+  background: var(--orty-bg, #faf9f4);
+  color: var(--orty-ink, #211d32);
+  font: bold 17px/1 Arial, sans-serif;
+  letter-spacing: -.7px;
+}
+.orty-links ul, .orty-links li { margin: 0; padding: 0; list-style: none; }
+.orty-links a {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  width: fit-content;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 4px;
+}
+.orty-links a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.orty-links svg { display: block; }
+.orty-links a > svg { height: 25px; width: auto; }
+.orty-links .orty-home > svg { height: 28px; }
+.orty-links .orty-dev::before {
+  content: "";
+  width: 22px;
+  height: 22px;
+  margin-right: 6px;
+  background: center / contain no-repeat url("h-logo.png");
+}
+.orty-divider {
+  width: 1px;
+  height: 86px;
+  background: currentColor;
+  background: color-mix(in srgb, currentColor 22%, transparent);
+  display: grid;
+  place-content: center;
+}
+.orty-divider::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #efa916;
+  box-shadow: 0 0 0 5px var(--orty-bg, #faf9f4);
+}
+.orty-links:has(a:is(:hover, :focus-visible, :active)) .orty-divider::before {
+  box-shadow: 0 0 0 2px var(--orty-bg, #faf9f4), 0 0 0 5px #efa91645;
+}
+.orty-links[data-tone="dark"] .orty-home g:first-child { fill: #9cbaff; }
+.orty-links[data-tone="dark"] .orty-projects a > svg { fill: currentColor; }
+.orty-links[data-tone="dark"] .orty-projects a > svg > g circle[stroke] { stroke: currentColor; }
+.orty-links[data-tone="dark"] .orty-projects .borty svg svg path { stroke: #ffd633; }
+@media (prefers-color-scheme: dark) {
+  .orty-links[data-tone="auto"] .orty-home g:first-child { fill: #9cbaff; }
+  .orty-links[data-tone="auto"] .orty-projects a > svg { fill: currentColor; }
+  .orty-links[data-tone="auto"] .orty-projects a > svg > g circle[stroke] { stroke: currentColor; }
+  .orty-links[data-tone="auto"] .orty-projects .borty svg svg path { stroke: #ffd633; }
+}
+@media (pointer: coarse) { .orty-links a { min-height: 44px; } }
+@media (prefers-reduced-motion: no-preference) {
+  .orty-links a, .orty-divider::before { transition: transform 180ms ease, box-shadow 180ms ease; }
+  .orty-links a:is(:hover, :focus-visible) { transform: translateX(3px); }
+  .orty-links:has(a:is(:hover, :focus-visible, :active)) .orty-divider::before { transform: scale(1.5); }
+}
+.orty-meta {
+  background: var(--orty-bg, #faf9f4);
+  color: var(--orty-ink, #211d32);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 22px;
+  padding: 0 12px;
+  font: 14px/1.4 system-ui, sans-serif;
+}
+.orty-meta.orty-license { padding-top: 6px; column-gap: 5px; }
+.orty-meta.orty-credit { padding: 0 12px 8px; font-size: 13px; }
+.orty-meta a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  color: inherit;
+  text-underline-offset: 3px;
+}
+.orty-meta a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.orty-meta a:hover { text-decoration-thickness: 2px; }
+.orty-meta a[class]::before { content: ""; width: 15px; height: 11px; }
+.orty-meta .ukraine::before { background: linear-gradient(#1464bb 50%, #ffda30 50%); }
+.orty-meta .author::before { background: #dc5263; height: 14px; clip-path: polygon(0 24%,12% 5%,32% 5%,50% 21%,68% 5%,88% 5%,100% 24%,98% 45%,50% 96%,2% 45%); }
+@media (max-width: 460px) {
+  .orty-meta { gap: 0 14px; font-size: 13px; }
+}
+@media (pointer: coarse) { .orty-meta a { min-height: 44px; } }
+/* orty:end */
 </style></head><body>
 <div id="street">
   <nav class="wrap"><b><span class="logo" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path fill="#ff8f6b" d="M0 0h64v64H0z"/><path d="M13 64V13h34v51z" fill="#2a1840"/><path d="M31 13 51 7v57H31z" fill="#14a39a"/><path d="M35 19l12-3.200V31l-12 1.500zM35 38l12-1v20H35z" fill="#0f857e"/><circle cx="35" cy="35.2" r="2.3" fill="#ffc21a"/><circle cx="18" cy="31" r="3.7" fill="#fff"/><circle cx="18.8" cy="31.3" r="1.7" fill="#2a1840"/><circle cx="26" cy="31" r="3.7" fill="#fff"/><circle cx="26.8" cy="31.3" r="1.7" fill="#2a1840"/></svg></span>Simple antispam bot</b><a href="#setup">Set it up</a><a href="https://github.com/dmytrohoi/simple-antispam-telegram-bot">GitHub</a></nav>
@@ -174,9 +273,88 @@ cp .env.template .env</pre><p>Put in your token, your address, your Telegram ID 
     <li><b>It's your building</b>You run it yourself. It stores the checks still waiting, and its logs contain Telegram user IDs.</li>
   </ul></div>
   <svg id="pile" viewBox="0 0 1200 230" aria-hidden="true"></svg>
-  <div class="end"><div class="wrap"><p>Free and open source under the MIT licence. Made in Ukraine during the war.</p>
-  <p>If it helps you, please <a href="https://war.ukraine.ua">support the Ukrainian army</a> or <a href="https://buymeacoffee.com/dmytrohoi">buy the author a coffee</a>.</p></div></div>
 </section>
+<!-- orty:start -->
+<div class="orty-meta orty-license">License: <a href="https://spdx.org/licenses/MIT.html">MIT</a></div>
+<div class="orty-links" data-tone="dark" role="navigation" aria-label="Orty projects">
+<div><a class="orty-home" href="https://orty.md/" aria-label="orty.md"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 158 56" fill="currentColor">
+<g transform="translate(20 22)" fill="#2846d0">
+<rect x="-4" y="-20" width="8" height="40" rx="1" transform="rotate(0)"/>
+<rect x="-4" y="-20" width="8" height="40" rx="1" transform="rotate(60)"/>
+<rect x="-4" y="-20" width="8" height="40" rx="1" transform="rotate(120)"/>
+</g>
+<circle cx="44" cy="37" r="5" fill="#f3aa08"/>
+<g transform="translate(54 0)">
+<circle cx="14" cy="28" r="10" fill="none" stroke="currentColor" stroke-width="8"/>
+<path d="M31 15H40V20Q43 14 50 14V23Q40 22 40 32V42H31ZM54 9L63 6V15H70V23H63V31Q63 36 70 34V42Q54 46 54 33V23H51V15H54Z M71 15H81L86 31L91 15H101L90 44Q86 55 73 53V45Q81 46 81 41Z"/>
+</g>
+</svg></a>
+<a class="orty-dev" href="https://hoid.dev/">hoid.dev</a></div>
+<span class="orty-divider" aria-hidden="true"></span>
+<ul class="orty-projects">
+<li><a class="borty" href="https://b.orty.md/" aria-label="Borty"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 185 55" fill="#1b2f9f">
+<svg x="0" y="4" width="40" height="40" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+<path fill="none" stroke="#1b2f9f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 9L6.5 7L9 9L11.5 7C12.3 4.6 11 3 8.8 3H6Q4 3 4 5V11Q4 13 6 13H9C13.2 13 13.4 8.6 11.5 7"/>
+</svg>
+<g transform="translate(46 0)">
+<g fill-rule="evenodd">
+<path d="M2 6H20C35 6 36 20 28 23C39 27 34 42 21 42H2ZM12 14V20H19Q26 17 19 14ZM12 27V34H20Q28 30 20 27Z"/>
+</g>
+<g transform="translate(36 0)">
+<circle cx="14" cy="28" r="10" fill="none" stroke="#1b2f9f" stroke-width="8"/>
+<path d="M31 15H40V20Q43 14 50 14V23Q40 22 40 32V42H31ZM54 9L63 6V15H70V23H63V31Q63 36 70 34V42Q54 46 54 33V23H51V15H54Z M71 15H81L86 31L91 15H101L90 44Q86 55 73 53V45Q81 46 81 41Z"/>
+</g>
+</g>
+</svg></a></li>
+<li><a class="kohorty" href="https://koh.orty.md/" aria-label="Kohorty"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 243 55" fill="#0c232c">
+<svg x="0" y="6" width="38" height="38" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+<rect width="32" height="32" rx="7" fill="#ffcf6b"/>
+<g transform="translate(5.2 3.6) scale(.36)">
+<path d="M6 20c6-10 18-12 25-4 10 3 18 13 21 25l9 13-15-7c-14 6-28-2-29-17-1-4-3-6-11-10z" fill="#0c232c"/>
+<path d="M29 44v14M38 44v14" stroke="#0c232c" stroke-width="4"/>
+<path d="M23 24c12-1 21 7 23 19-13 2-22-6-23-19z" fill="#f28c5b"/>
+</g>
+<path d="M0 25.2h32" stroke="#0c232c" stroke-width="2.4"/>
+</svg>
+<g transform="translate(46 0)">
+<g fill-rule="evenodd">
+<path d="M2 6H12V21L24 6H36L21 23L36 42H23L12 27V42H2Z M65 4H74V18Q91 8 91 27V42H82V28Q82 19 74 26V42H65Z"/>
+<circle cx="49" cy="28" r="10" fill="none" stroke="#0c232c" stroke-width="8"/>
+</g>
+<g transform="translate(94 0)">
+<circle cx="14" cy="28" r="10" fill="none" stroke="#0c232c" stroke-width="8"/>
+<path d="M31 15H40V20Q43 14 50 14V23Q40 22 40 32V42H31ZM54 9L63 6V15H70V23H63V31Q63 36 70 34V42Q54 46 54 33V23H51V15H54Z M71 15H81L86 31L91 15H101L90 44Q86 55 73 53V45Q81 46 81 41Z"/>
+</g>
+</g>
+</svg></a></li>
+<li><a class="doorty" href="https://antispam.hoid.dev/" aria-label="Doorty"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 213 55" fill="#087970">
+<svg x="0" y="6" width="38" height="38" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<rect width="64" height="64" rx="14" fill="#ff8f6b"/>
+<path d="M13 64V13h34v51z" fill="#2a1840"/>
+<path d="M31 13 51 7v57H31z" fill="#14a39a"/>
+<path d="M35 19l12-3.200V31l-12 1.500zM35 38l12-1v20H35z" fill="#0f857e"/>
+<circle cx="35" cy="35.2" r="2.3" fill="#ffc21a"/>
+<circle cx="18" cy="31" r="3.7" fill="#fff"/>
+<circle cx="18.8" cy="31.3" r="1.7" fill="#2a1840"/>
+<circle cx="26" cy="31" r="3.7" fill="#fff"/>
+<circle cx="26.8" cy="31.3" r="1.7" fill="#2a1840"/>
+</svg>
+<g transform="translate(46 0)">
+<g fill-rule="evenodd">
+<path d="M1 6H15C40 6 40 42 15 42H1ZM11 15V33H15C27 33 27 15 15 15Z"/>
+</g>
+<circle cx="48" cy="28" r="10" fill="none" stroke="#087970" stroke-width="8"/>
+<g transform="translate(64 0)">
+<circle cx="14" cy="28" r="10" fill="none" stroke="#087970" stroke-width="8"/>
+<path d="M31 15H40V20Q43 14 50 14V23Q40 22 40 32V42H31ZM54 9L63 6V15H70V23H63V31Q63 36 70 34V42Q54 46 54 33V23H51V15H54Z M71 15H81L86 31L91 15H101L90 44Q86 55 73 53V45Q81 46 81 41Z"/>
+</g>
+</g>
+</svg></a></li>
+</ul>
+</div>
+<div class="orty-meta"><a class="ukraine" href="https://war.ukraine.ua/">Support Ukraine</a><a class="author" href="https://support.dmytrohoi.com/">Support the author</a></div>
+<div class="orty-meta orty-credit"><a href="https://war.ukraine.ua/">Made in Ukraine during the war.</a></div>
+<!-- orty:end -->
 <script>{
 const $=i=>document.getElementById(i),D='#2a1840',calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 $('wel').value='Welcome {user}!\nPlease click button below ⤵️';$('btn').value="I'm not a bot";
