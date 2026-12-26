@@ -1,10 +1,13 @@
 __all__ = ("kick_user_job",)
 
+import time
+
 from loguru import logger
 
 from aiogram.utils.chat_member import is_chat_member
 
 from sastb.modules.scheduler.app import SchedulerApp
+from sastb.utils.limits import get_limit_end
 from sastb.utils.telegram_errors import TEMPORARY_ERRORS
 
 
@@ -12,6 +15,7 @@ async def kick_user_job(
     chat_id: int,
     user_id: int,
     message_id: int | None,
+    mute_end: int | None = None,
 ):
     """
     Remove a user who did not confirm in time from the chat.
@@ -24,6 +28,8 @@ async def kick_user_job(
         user_id (int): The ID of the user to be kicked.
         message_id (int | None): The ID of the welcome message to be edited,
             None if the message could not be sent.
+        mute_end (int | None): The end of the mute that the button may lift,
+            it is used only by the button.
 
     """
     from sastb.config import ApplicationSettings
@@ -56,8 +62,13 @@ async def kick_user_job(
         scheduler.cancel_job(job_id)
         return
 
-    if not is_chat_member(chat_member):
-        logger.info(f"User {user_id} already left the chat")
+    # Removing would also delete a limit that an administrator set meanwhile
+    limit_end = get_limit_end(chat_member)
+    is_limited_by_admin = limit_end is not None and limit_end > (
+        time.time() + settings.default_settings.restore_permissions_time * 60
+    )
+    if is_limited_by_admin or not is_chat_member(chat_member):
+        logger.info(f"User {user_id} already left or is limited by an admin")
         scheduler.cancel_job(job_id)
         if message_id is None:
             return

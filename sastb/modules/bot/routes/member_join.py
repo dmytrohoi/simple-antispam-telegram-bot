@@ -1,6 +1,7 @@
 __all__ = ("router",)
 
 import asyncio
+import time
 from datetime import timedelta
 from loguru import logger
 
@@ -22,6 +23,7 @@ from apscheduler.triggers.interval import IntervalTrigger
 from sastb.config.config import ApplicationSettings
 from sastb.modules.scheduler import SchedulerApp
 from sastb.modules.scheduler.routes import kick_user_job
+from sastb.utils.limits import get_limit_end
 from sastb.utils.telegram_errors import TEMPORARY_ERRORS
 
 from ..utils.verify_user_callback import VerifyUserCallback
@@ -113,7 +115,20 @@ async def member_join_handler(
         logger.info("Member is admin, skipping...")
         return
 
+    minutes = settings.default_settings.restore_permissions_time
+    earlier_limit_end = get_limit_end(event.old_chat_member)
+    if earlier_limit_end and earlier_limit_end > time.time() + minutes * 60:
+        # Leaving and joining again must not replace this limit
+        logger.info("Member is limited by an administrator, skipping...")
+        return
+
+    # The end of the mute that the button may lift. An earlier limit could be
+    # set by an administrator, then the mute has to end by itself
+    mute_end: int | None = None
     if settings.default_settings.additional_delay_for_permissions:
+        until_date = event.date + timedelta(minutes=minutes)
+        if earlier_limit_end is None:
+            mute_end = int(until_date.timestamp())
         try:
             result = await bot.restrict_chat_member(
                 chat_id=event.chat.id,
@@ -129,9 +144,7 @@ async def member_join_handler(
                     can_pin_messages=False,
                     can_manage_chat=False,
                 ),
-                until_date=event.date + timedelta(
-                    minutes=settings.default_settings.restore_permissions_time,
-                ),
+                until_date=until_date,
             )
             logger.info(f"User access has been restricted: {result}")
         except Exception as e:
@@ -150,6 +163,7 @@ async def member_join_handler(
                 "chat_id": event.chat.id,
                 "user_id": event.new_chat_member.user.id,
                 "message_id": message_id,
+                "mute_end": mute_end,
             },
             trigger=IntervalTrigger(
                 minutes=settings.default_settings.remove_user_after,
