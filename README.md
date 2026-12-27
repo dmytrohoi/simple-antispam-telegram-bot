@@ -40,18 +40,18 @@
 
 | | Cloudflare Workers | Your server |
 |---|---|---|
-| **You need** | A free Cloudflare account, Node.js on your computer | A Linux server with Docker or Podman, a domain |
+| **You need** | A free Cloudflare account, uv and Node.js on your computer | A Linux server with Docker or Podman, a domain |
 | **Address with HTTPS** | You get one | You set up a reverse proxy |
 | **Price** | Free up to 100,000 messages a day in all your groups, then from $5 a month | The price of the server and the domain |
-| **Your own welcome text** | Only by changing the code | A line in `.env` |
+| **Your own welcome text** | A line in `.env` | A line in `.env` |
 | **Settings of a group** | `/settings` | `/settings` |
 | **Where the data is** | In your Cloudflare account | On your server |
-| **Guide** | **[Set it up on Cloudflare](cloud/README.md)** | **[Set it up on your server](#set-it-up-on-your-server)** |
+| **Guide** | **[Set it up on Cloudflare](CLOUDFLARE.md)** | **[Set it up on your server](#set-it-up-on-your-server)** |
 
-**Not sure?** Take Cloudflare if you don't have a server. Take the server if your groups are very big, or if you want your own texts.
+**Not sure?** Take Cloudflare if you don't have a server. Take the server if your groups are very big. It is the same bot in both places.
 
 > [!IMPORTANT]
-> One bot works only in one place. If you start it somewhere else, the old place stops getting messages.
+> One bot works only in one place. To move it, stop the old one first. If both run, the old one does not know who pressed the button, and can remove them.
 
 ## Set it up on your server
 
@@ -69,7 +69,7 @@ cd doorty
 cp .env.template .env
 ```
 
-### <picture><img src="assets/readme/step-3.svg" alt="Step 3." width="38" align="absmiddle"></picture>&nbsp; Fill in 4 settings
+### <picture><img src="assets/readme/step-3.svg" alt="Step 3." width="38" align="absmiddle"></picture>&nbsp; Fill in 3 settings
 
 Open `.env`:
 
@@ -77,8 +77,7 @@ Open `.env`:
 |---|---|
 | `doorty_telegram__token` | The token from [@BotFather](https://t.me/BotFather) |
 | `doorty_telegram__webhook_base_url` | Your public address, like `https://bot.example.com`. It has to start with `https://` |
-| `doorty_telegram__webhook_secret_token` | A random value. Create it with `openssl rand -hex 32` |
-| `doorty_administrators` | Who can add the bot to groups: your Telegram ID from [@userinfobot](https://t.me/userinfobot). For several people: `111,222`. **If it is empty, anyone can add your bot to their group** |
+| `doorty_administrators` | Who can add the bot to groups: your Telegram ID from [@userinfobot](https://t.me/userinfobot). For several people: `111,222`. For everyone: `*`. **If it is empty, nobody can add the bot** |
 
 ### <picture><img src="assets/readme/step-4.svg" alt="Step 4." width="38" align="absmiddle"></picture>&nbsp; Start it
 
@@ -129,7 +128,7 @@ Send `/settings` in the group. You can change the time, choose remove or ban, an
 
 ### All groups
 
-These work for groups that did not choose their own settings. Everything here is optional. Add a line to `.env` only for what you want to change, then run `docker compose -f compose.prod.yml up -d` again.
+These work for groups that did not choose their own settings. Everything here is optional. Add a line to `.env` only for what you want to change, then run `docker compose -f compose.prod.yml up -d` again. On Cloudflare, [deploy](CLOUDFLARE.md#update) again.
 
 <details>
 <summary><b>Times and removal</b></summary>
@@ -147,7 +146,7 @@ These work for groups that did not choose their own settings. Everything here is
 
 The [site](https://do.orty.md/#control) can write the welcome for you. Keep the words in `{}` as they are, the bot replaces them.
 
-These texts are used in groups with English. If you write them in another language, leave the groups on English. The full list is in [templates.py](doorty/config/models/templates.py).
+These texts are used in groups with English. If you write them in another language, leave the groups on English. The full list is in [templates.py](src/doorty/config/models/templates.py).
 
 ```dotenv
 doorty_text_templates__welcome_message_text="Welcome {user}!\nPlease click button below ⤵️"
@@ -174,6 +173,8 @@ docker compose -f compose.prod.yml up -d --build
 
 Settings of groups are in `.docker/app/db`. Copy this folder to keep a backup.
 
+**Was `doorty_administrators` empty, so that anyone could add your bot?** Write `*` there now. Empty means nobody. Groups that already have the bot keep it.
+
 <details>
 <summary><b>Your settings start with <code>sastb_</code>? Read this once</b></summary>
 
@@ -193,7 +194,7 @@ docker compose -f compose.prod.yml up -d --build
 
 ## Something is wrong
 
-This is about your own server. For Cloudflare, look [here](cloud/README.md#something-is-wrong) first.
+This is about your own server. For Cloudflare, look [here](CLOUDFLARE.md#something-is-wrong) first.
 
 | What you see | What to do |
 |---|---|
@@ -201,17 +202,13 @@ This is about your own server. For Cloudflare, look [here](cloud/README.md#somet
 | The check in Step 5 shows `404` | The proxy sends only a part of the address, or another site answers. Send the whole address to the bot |
 | The check in Step 5 shows `000` | The domain does not point to the server, a port is closed, or there is no certificate yet. Look at the log of the proxy |
 | The log is fine, but the bot never answers | Telegram can't reach it. `Webhook set: True` only means that Telegram saved the address. Do the check in Step 5 |
-| The bot stops at start and mentions `webhook_secret_token` | Set your own random secret. `test` is not accepted |
+| The bot stops at start and mentions `webhook_secret_token` | Delete this line from `.env`, the bot makes the secret itself. `test` is not accepted |
 | The bot leaves the group right away | Add the ID of the person who invited it to `doorty_administrators` |
 | The proxy says `502` after an update | The port is now open only for the same server, see Step 5 |
 | `/settings` does not answer | You need to be an administrator who can ban users |
 | Nothing happens when someone joins | Make the bot an administrator of the group |
 | "Failed to kick" in the chat | Give the bot the **Ban users** right |
 | New members can write before they press | Turn the group into a supergroup. Telegram can't mute people in basic groups |
-
-## One bot for everybody
-
-Want a public bot and a website where people change their settings? It runs on Cloudflare too, see [this guide](cloud/PUBLIC.md).
 
 ## Work on the code
 
@@ -232,13 +229,65 @@ Put the ngrok address into `doorty_telegram__webhook_base_url`, fill in the othe
 uv run python -m doorty start
 ```
 
-Run the tests, they do not need Telegram:
+</details>
+
+<details>
+<summary><b>Run the tests</b></summary>
+
+They do not need Telegram or a Cloudflare account:
 
 ```bash
 uv run pytest
 ```
 
+This one starts the whole bot on both platforms with a fake Telegram. It needs Node.js and takes 3 minutes:
+
+```bash
+uv run --group cloudflare pytest -m slow
+```
+
 The pictures of the readmes use the characters of the site. To draw them again, run `uv run assets/readme/build.py`.
+
+</details>
+
+<details>
+<summary><b>What is where</b></summary>
+
+One bot runs in both places. The rules of the door don't know where they run, they get everything from one object, the `door`.
+
+| In [src/doorty](src/doorty) | What it is |
+|---|---|
+| [bot.py](src/doorty/bot.py) | The bot that is started. Additions are applied here |
+| [door.py](src/doorty/door.py) | The `door`: the bot, settings, groups, people who wait |
+| [modules/bot](src/doorty/modules/bot) | The rules: who is muted, the button, `/settings`, removal |
+| [modules/groups](src/doorty/modules/groups), [modules/newcomers.py](src/doorty/modules/newcomers.py) | Settings of groups, and people who wait at the door |
+| [migrations](src/doorty/migrations) | Tables of the database, the same for both places |
+| [server](src/doorty/server) | Your server: aiohttp, SQLite, APScheduler |
+| [cloudflare](src/doorty/cloudflare) | Cloudflare: a Worker, D1, Durable Objects |
+
+</details>
+
+<details>
+<summary><b>Add something of your own</b></summary>
+
+The base bot only guards the door. Everything else is an addition, and it works only if you apply it in [bot.py](src/doorty/bot.py):
+
+```python
+from doorty.additions import Addition
+from doorty.app import Doorty
+
+
+class Reports(Addition):
+    async def on_event(self, door, event):
+        if event.name == "removed":
+            await door.bot.send_message(123456789, f"Removed in {event.chat_id}")
+
+
+doorty = Doorty()
+doorty.use(Reports())
+```
+
+It works on your server and on Cloudflare. All events are in [additions.py](src/doorty/additions.py). An error in an addition never stops the bot.
 
 </details>
 

@@ -18,6 +18,7 @@ def test_settings_with_the_old_prefix(monkeypatch, tmp_path):
         "doorty_default_settings__remove_user_after=9\n"
     )
     monkeypatch.setitem(Settings.model_config, "env_file", env)
+    monkeypatch.delenv("doorty_administrators")
     monkeypatch.setenv("sastb_text_templates__confirm_button_text", "Hey")
     settings = Settings()
     assert settings.administrators == [42]

@@ -8,31 +8,37 @@ os.environ.update(
         f"{PREFIX}telegram__token": "123456789:" + "A" * 35,
         f"{PREFIX}telegram__webhook_base_url": "https://example.invalid",
         f"{PREFIX}telegram__webhook_secret_token": "tests-only",
+        # ADMIN from below
+        f"{PREFIX}administrators": "1",
     }
 )
 
-from doorty.config import ApplicationSettings
+from doorty.config import Settings
 
 # Tests must not see the real bot
-ApplicationSettings.model_config["env_file"] = None
+Settings.model_config["env_file"] = None
 
+import sqlite3
+from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from aiogram import Bot
 from aiogram import types as t
+from aiogram.client.default import DefaultBotProperties
 from aiogram.client.session.base import BaseSession
 
-from doorty.config.models.groups import GroupsConfig
-from doorty.config.models.scheduler import (
-    SchedulerConfig,
-    SchedulerJobStores,
-)
-from doorty.modules.bot import BotApp, routes
+from doorty.additions import Addition
+from doorty.bot import doorty
+from doorty.cloudflare.database import D1Database
+from doorty.cloudflare.newcomers import DurableNewcomers
+from doorty.door import Door
+from doorty.modules.bot.remove_silent import remove_silent
 from doorty.modules.bot.routes import member_join
-from doorty.modules.groups import GroupsApp
-from doorty.modules.scheduler import SchedulerApp
-from doorty.modules.scheduler.routes import kick_user_job
-from doorty.utils.singleton import Singleton
+from doorty.modules.groups import Groups
+from doorty.server.app import Server
+from doorty.server.database import MIGRATIONS
 
 CHAT = t.Chat(id=-1001234567890, type="supergroup", title="Group")
 USER = t.User(id=555, is_bot=False, first_name="New")
@@ -115,8 +121,6 @@ class FakeTelegram(BaseSession):
                 method.user_id, left(t.User(id=method.user_id, is_bot=False,
                                             first_name="?"))
             )
-        if name == "GetChatAdministrators":
-            return [admin()]
         return True
 
     @property
@@ -137,30 +141,96 @@ def make_message(chat=CHAT, user=ADMIN, **kwargs):
     )
 
 
-class Env:
-    """The bot with a fake Telegram and empty storages."""
+class FakeD1:
+    """Answers like D1, but the data is in memory."""
 
-    def __init__(self, telegram, bot_app, scheduler, groups):
+    def __init__(self):
+        self.connection = sqlite3.connect(":memory:", isolation_level=None)
+        self.connection.row_factory = sqlite3.Row
+
+    def prepare(self, sql):
+        return FakeStatement(self.connection, sql)
+
+
+class FakeStatement:
+    def __init__(self, connection, sql, values=()):
+        self.connection, self.sql, self.values = connection, sql, values
+
+    def bind(self, *values):
+        return FakeStatement(self.connection, self.sql, values)
+
+    async def all(self):
+        rows = self.connection.execute(self.sql, self.values).fetchall()
+        return {"results": [dict(x) for x in rows]}
+
+
+class FakeStorage:
+    """Answers like the storage of a Durable Object."""
+
+    def __init__(self):
+        self.sql = self
+        self.d1 = FakeD1()
+        self.alarm = None
+
+    def exec(self, sql, *values):
+        # The real one saves them as text too, and then "false" is true
+        values = [str(x).lower() if isinstance(x, bool) else x for x in values]
+        rows = self.d1.connection.execute(sql, values).fetchall()
+        self.rows = [dict(x) for x in rows]
+        return self
+
+    def toArray(self):
+        return self.rows
+
+    async def setAlarm(self, at):
+        self.alarm = at / 1000
+
+    async def deleteAlarm(self):
+        self.alarm = None
+
+
+class Listener(Addition):
+    """Remembers what the base bot said."""
+
+    def __init__(self):
+        self.events = []
+
+    async def on_event(self, door, event):
+        self.events.append(event)
+
+    @property
+    def names(self):
+        return [x.name for x in self.events]
+
+
+class Env:
+    """The bot with a fake Telegram and empty storages of one platform."""
+
+    def __init__(self, telegram, door, listener):
         self.telegram = telegram
-        self.app = bot_app
-        self.bot = bot_app.bot
+        self.door = door
+        self.bot = door.bot
+        self.groups = door.groups
+        self.settings = door.settings
+        self.events = listener
         self.me = t.User(id=self.bot.id, is_bot=True, first_name="Bot")
-        self.scheduler = scheduler
-        self.groups = groups
         self.update_id = 0
 
     async def feed(self, **kwargs):
         self.telegram.calls.clear()
+        self.events.events.clear()
         self.update_id += 1
-        await self.app.dispatcher.feed_update(
-            self.bot, t.Update(update_id=self.update_id, **kwargs)
+        await doorty.feed(
+            self.door, t.Update(update_id=self.update_id, **kwargs)
         )
 
-    async def change_member(self, old, new, by=USER, chat=CHAT, me=False):
+    async def change_member(
+        self, old, new, by=USER, chat=CHAT, me=False, date=None
+    ):
         event = t.ChatMemberUpdated(
             chat=chat,
             from_user=by,
-            date=datetime.now(UTC),
+            date=date or datetime.now(UTC),
             old_chat_member=old,
             new_chat_member=new,
         )
@@ -204,43 +274,72 @@ class Env:
             )
         )
 
-    def job(self, chat=CHAT):
-        return self.scheduler.get_job(f"kick_{chat.id}_{USER.id}")
+    async def waiting(self, chat=CHAT, user=USER):
+        return await self.door.newcomers.get(chat.id, user.id)
 
-    async def timeout(self, chat=CHAT, **kwargs):
+    async def timeout(self, chat=CHAT, **changes):
+        """The time of the person is over."""
         self.telegram.calls.clear()
-        await kick_user_job(
-            **{
-                "chat_id": chat.id,
-                "user_id": USER.id,
-                "message_id": 77,
-                **kwargs,
-            }
-        )
+        self.events.events.clear()
+        newcomer = replace(await self.waiting(chat), **changes)
+        await self.door.newcomers.save(newcomer, 0)
+        await remove_silent(self.door, newcomer)
 
 
 @pytest.fixture
-async def env(tmp_path, monkeypatch):
-    monkeypatch.setattr(member_join, "SEND_RETRY_DELAY", 0)
-    Singleton._instances.clear()
-    settings = ApplicationSettings()
-    assert settings.telegram.webhook_base_url == "https://example.invalid"
-    groups = GroupsApp(config=GroupsConfig(file_name=f"{tmp_path}/g.db"))
-    scheduler = SchedulerApp(
-        config=SchedulerConfig(
-            jobstores=SchedulerJobStores(file_name=f"{tmp_path}/s.db")
-        )
-    )
-    app = BotApp(config=settings.telegram)
+def telegram():
     telegram = FakeTelegram()
-    app.bot.session = telegram
-    routers = [getattr(routes, x) for x in routes.__all__]
-    for router in routers:
-        router._parent_router = None
-    app.dispatcher.include_routers(*routers)
-    scheduler.start()
-    env = Env(telegram, app, scheduler, groups)
     telegram.members[ADMIN.id] = admin()
-    yield env
-    scheduler._SchedulerApp__scheduler.shutdown(wait=False)
-    Singleton._instances.clear()
+    return telegram
+
+
+@pytest.fixture
+def listener():
+    listener = Listener()
+    doorty.use(listener)
+    yield listener
+    doorty.additions.clear()
+
+
+@asynccontextmanager
+async def open_server(folder, telegram):
+    """The door of your own server."""
+    settings = Settings()
+    assert settings.telegram.webhook_base_url == "https://example.invalid"
+    settings.groups.file_name = f"{folder}/db/g.db"
+    settings.scheduler.jobstores.file_name = f"{folder}/db/s.db"
+    server = Server(doorty, settings)
+    door = await server.open()
+    door.bot.session = telegram
+    try:
+        yield door
+    finally:
+        await server.close()
+
+
+@asynccontextmanager
+async def open_cloudflare(folder, telegram):
+    """The door of Cloudflare, for the real one see test_whole_bot.py."""
+    settings = Settings()
+    d1 = FakeD1()
+    for file in sorted(MIGRATIONS.glob("*.sql")):
+        d1.connection.executescript(file.read_text())
+    bot = Bot(
+        settings.telegram.token.get_secret_value(),
+        session=telegram,
+        default=DefaultBotProperties(parse_mode="HTML"),
+    )
+    yield Door(
+        bot=bot,
+        settings=settings,
+        groups=Groups(D1Database(d1), bot.id, settings),
+        newcomers=DurableNewcomers(FakeStorage()),
+        additions=doorty.additions,
+    )
+
+
+@pytest.fixture(params=[open_server, open_cloudflare])
+async def env(request, tmp_path, monkeypatch, telegram, listener):
+    monkeypatch.setattr(member_join, "SEND_RETRY_DELAY", 0)
+    async with request.param(tmp_path, telegram) as door:
+        yield Env(telegram, door, listener)

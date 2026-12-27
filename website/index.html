@@ -266,7 +266,7 @@ pre{margin:0;font:14px/1.6 ui-monospace,Menlo,monospace}.tape pre{white-space:pr
 
 <section class="floor" id="control"><div class="wrap">
   <h2>Run the door your way</h2>
-  <p style="margin-top:14px">Turn the dial and write your own welcome. The printer gives you the lines for your <code>.env</code> file, and the door upstairs uses them right away. On Cloudflare, change the time with <code>/settings</code> in your group instead.</p>
+  <p style="margin-top:14px">Turn the dial and write your own welcome. The printer gives you the lines for your <code>.env</code> file, and the door upstairs uses them right away.</p>
   <div class="desk">
     <div class="box">
       <div class="dial"><svg viewBox="0 0 104 104" aria-hidden="true"><circle cx="52" cy="52" r="48" fill="#fff" stroke="#2a1840" stroke-width="7"/><path id="wedge" fill="#e2492a"/><circle cx="52" cy="52" r="5" fill="#2a1840"/></svg>
@@ -284,35 +284,32 @@ pre{margin:0;font:14px/1.6 ui-monospace,Menlo,monospace}.tape pre{white-space:pr
     <label class="pick"><input type="radio" name="where" id="onCloud" checked><b>Cloudflare Workers</b><span class="hint">No server, no domain</span></label>
     <label class="pick"><input type="radio" name="where" id="onServer"><b>Your server</b><span class="hint">Docker or Podman</span></label>
   </fieldset>
-  <div class="cloud"><p>You need a free Cloudflare account, and Node.js 22 or newer with Git on your computer.</p>
-    <p><b>Know the limits:</b> the free plan takes 100,000 requests a day, and every message in your groups is one. After that the bot stops until midnight UTC. The paid plan starts at $5 a month. Your own welcome text needs a change in the code.</p>
-    <p><a href="https://github.com/dmytrohoi/simple-antispam-telegram-bot/blob/main/cloud/README.md">Full guide, limits and fixes for Cloudflare</a></p></div>
+  <div class="cloud"><p>You need a free Cloudflare account, and <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, Node.js 22.19 or newer and Git on your computer.</p>
+    <p><b>Know the limits:</b> the free plan takes 100,000 requests a day, and every message in your groups is one. After that the bot stops until midnight UTC. The paid plan starts at $5 a month.</p>
+    <p><a href="https://github.com/dmytrohoi/simple-antispam-telegram-bot/blob/main/CLOUDFLARE.md">Full guide, limits and fixes for Cloudflare</a></p></div>
   <div class="server"><p>You need a Linux server with Docker or Podman, and a domain that points to it.</p>
-    <p><b>Know the limits:</b> you look after the server, its updates and HTTPS. There is no limit on messages, and you can write your own texts.</p>
+    <p><b>Know the limits:</b> you look after the server, its updates and HTTPS. There is no limit on messages.</p>
     <p><a href="https://github.com/dmytrohoi/simple-antispam-telegram-bot#set-it-up-on-your-server">Full guide and fixes for your server</a></p></div></div>
   <ol class="steps cloud">
     <li style="--i:0;--c:#7a4fd0"><h3>1. Create the bot</h3><p>Ask <a href="https://t.me/BotFather">@BotFather</a> for a new bot and keep the token it gives you.</p></li>
-    <li style="--i:1;--c:#6239b3"><h3>2. Get the code, sign in to Cloudflare</h3><pre>git clone https://github.com/dmytrohoi/simple-antispam-telegram-bot.git doorty
-cd doorty/cloud
-npm ci
-npx wrangler login
-npm run setup:own
+    <li style="--i:1;--c:#6239b3"><h3>2. Get the code</h3><pre>git clone https://github.com/dmytrohoi/simple-antispam-telegram-bot.git doorty
+cd doorty
 cp .env.template .env</pre></li>
     <li style="--i:2;--c:#47288a"><h3>3. Fill in two settings</h3><pre># The token from @BotFather
-BOT_TOKEN=
+doorty_telegram__token=
 # Who can add the bot: your Telegram ID from @userinfobot
-ALLOWED_IDS=</pre><p>They are in the <code>.env</code> file.</p></li>
-    <li style="--i:3;--c:#2f1a5e"><h3>4. Deploy it, put it on the door</h3><pre>npm run deploy:own</pre><p>Open the address it prints, this connects the bot. Then add the bot to your group and make it an administrator that can ban users.</p></li>
+doorty_administrators=</pre><p>They are in the <code>.env</code> file.</p></li>
+    <li style="--i:3;--c:#2f1a5e"><h3>4. Deploy it, put it on the door</h3><pre>uv run python -m doorty deploy</pre><p>It asks you to sign in to Cloudflare. Open the address it prints, this connects the bot. Then add the bot to your group and make it an administrator that can ban users.</p></li>
   </ol>
   <ol class="steps server">
     <li style="--i:0;--c:#7a4fd0"><h3>1. Create the bot</h3><p>Ask <a href="https://t.me/BotFather">@BotFather</a> for a new bot and keep the token it gives you.</p></li>
     <li style="--i:1;--c:#6239b3"><h3>2. Get the code, fill in the settings</h3><pre>git clone https://github.com/dmytrohoi/simple-antispam-telegram-bot.git doorty
 cd doorty
-cp .env.template .env</pre><p>Put in your token, your address, your Telegram ID and a random webhook secret.</p></li>
+cp .env.template .env</pre><p>Put in your token, your address and your Telegram ID.</p></li>
     <li style="--i:2;--c:#47288a"><h3>3. Start it, open it for Telegram</h3><pre>docker compose -f compose.prod.yml up -d</pre><p>Then send your HTTPS address to port 8080. With <a href="https://caddyserver.com/docs/install">Caddy</a> it is three lines in the Caddyfile:</p><pre>bot.example.com {
     reverse_proxy 127.0.0.1:8080
 }</pre></li>
-    <li style="--i:3;--c:#2f1a5e"><h3>4. Put it on the door</h3><p>Add it to your group and make it an administrator that can ban users. Set your Telegram ID in <code>doorty_administrators</code> to limit who can add Doorty.</p></li>
+    <li style="--i:3;--c:#2f1a5e"><h3>4. Put it on the door</h3><p>Add it to your group and make it an administrator that can ban users. Only people from <code>doorty_administrators</code> can add it.</p></li>
   </ol>
 </section>
 

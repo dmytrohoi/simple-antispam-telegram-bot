@@ -58,7 +58,7 @@ ART = load_art()
 # ---- letters
 
 def load_font(name: str, weight: int):
-    font = TTFont(ROOT / "cloud/public/fonts" / name)
+    font = TTFont(ROOT / "assets/fonts" / name)
     font.flavor = None
     data = io.BytesIO()
     instantiateVariableFont(font, {"wght": weight}).save(data)

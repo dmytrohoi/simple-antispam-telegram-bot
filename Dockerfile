@@ -21,11 +21,11 @@ COPY --from=build /opt/app/.venv /opt/app/.venv
 
 WORKDIR /opt/app
 
-COPY doorty ./doorty
+COPY src ./src
 
 RUN useradd --system --uid 10001 --no-create-home app && mkdir -p ./db ./logs
 
-ENV PYTHONPATH "${PYTHONPATH}:/opt/app"
+ENV PYTHONPATH "/opt/app/src"
 ENV PATH "/opt/app/.venv/bin:${PATH}"
 
 EXPOSE 8080

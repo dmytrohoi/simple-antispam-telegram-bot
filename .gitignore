@@ -177,3 +177,8 @@ cython_debug/
 
 logs/
 db/
+
+# Cloudflare
+.wrangler/
+.venv-workers/
+python_modules/

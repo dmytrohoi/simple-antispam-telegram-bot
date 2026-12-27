@@ -1,0 +1,21 @@
+{
+  // The bot on Cloudflare, see CLOUDFLARE.md. Your own server does not use it
+  "name": "doorty",
+  // Wrangler takes all Python files from the folder of this one
+  "main": "src/worker.py",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["python_workers"],
+  // The free address, https://doorty.<your name>.workers.dev
+  "workers_dev": true,
+  "preview_urls": false,
+  "d1_databases": [{ "binding": "DB", "database_name": "doorty", "migrations_dir": "src/doorty/migrations" }],
+  "durable_objects": { "bindings": [{ "name": "GUARD", "class_name": "GroupGuard" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GroupGuard"] }],
+  "ratelimits": [{ "name": "VISIT_LIMIT", "namespace_id": "4201", "simple": { "limit": 20, "period": 60 } }],
+  // Keep them like this, addresses of requests to Telegram have bot tokens
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "invocation_logs": false },
+    "traces": { "enabled": false }
+  }
+}

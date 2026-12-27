@@ -19,4 +19,4 @@ Only the newest code on `main`.
 
 ## If your bot token leaked
 
-Send `/revoke` to [@BotFather](https://t.me/BotFather), put the new token into `.env` and start the bot again. On Cloudflare, run `npm run deploy:own` and open the address of the bot.
+Send `/revoke` to [@BotFather](https://t.me/BotFather), put the new token into `.env` and start the bot again. On Cloudflare, run `uv run python -m doorty deploy` and open the address of the bot.
