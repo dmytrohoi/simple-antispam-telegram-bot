@@ -123,16 +123,16 @@ pre{margin:0;font:14px/1.6 ui-monospace,Menlo,monospace}.tape pre{white-space:pr
 .orty-links, .orty-meta { --orty-bg: #0f0720; --orty-ink: #efe6ff; }
 /* orty:start */
 .orty-links {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: clamp(14px, 7vw, 62px);
   padding: 12px 8px;
   background: var(--orty-bg, #faf9f4);
   color: var(--orty-ink, #211d32);
   font: bold 17px/1 Arial, sans-serif;
   letter-spacing: -.7px;
 }
+.orty-row, .orty-here { display: flex; justify-content: center; align-items: center; }
+.orty-row { gap: clamp(14px, 7vw, 62px); }
+/* The first line: the project whose site is open, then its licence. */
+.orty-here { flex-wrap: wrap; gap: 0 22px; margin-bottom: 10px; }
 .orty-links ul, .orty-links li { margin: 0; padding: 0; list-style: none; }
 .orty-links a {
   display: flex;
@@ -147,6 +147,10 @@ pre{margin:0;font:14px/1.6 ui-monospace,Menlo,monospace}.tape pre{white-space:pr
 .orty-links svg { display: block; }
 .orty-links a > svg { height: 25px; width: auto; }
 .orty-links .orty-home > svg { height: 28px; }
+.orty-links .orty-here > a > svg { height: 34px; }
+.orty-license { font: 14px/1.4 system-ui, sans-serif; letter-spacing: normal; }
+.orty-links .orty-license a { display: inline-flex; text-decoration: underline; text-underline-offset: 3px; }
+.orty-links .orty-license a:hover { text-decoration-thickness: 2px; }
 .orty-links .orty-dev::before {
   content: "";
   width: 22px;
@@ -174,19 +178,19 @@ pre{margin:0;font:14px/1.6 ui-monospace,Menlo,monospace}.tape pre{white-space:pr
   box-shadow: 0 0 0 2px var(--orty-bg, #faf9f4), 0 0 0 5px #efa91645;
 }
 .orty-links[data-tone="dark"] .orty-home g:first-child { fill: #9cbaff; }
-.orty-links[data-tone="dark"] .orty-projects a > svg { fill: currentColor; }
-.orty-links[data-tone="dark"] .orty-projects a > svg > g circle[stroke] { stroke: currentColor; }
-.orty-links[data-tone="dark"] .orty-projects .borty svg svg path { stroke: #ffd633; }
+.orty-links[data-tone="dark"] a > svg { fill: currentColor; }
+.orty-links[data-tone="dark"] a > svg > g circle[stroke] { stroke: currentColor; }
+.orty-links[data-tone="dark"] .borty svg svg path { stroke: #ffd633; }
 @media (prefers-color-scheme: dark) {
   .orty-links[data-tone="auto"] .orty-home g:first-child { fill: #9cbaff; }
-  .orty-links[data-tone="auto"] .orty-projects a > svg { fill: currentColor; }
-  .orty-links[data-tone="auto"] .orty-projects a > svg > g circle[stroke] { stroke: currentColor; }
-  .orty-links[data-tone="auto"] .orty-projects .borty svg svg path { stroke: #ffd633; }
+  .orty-links[data-tone="auto"] a > svg { fill: currentColor; }
+  .orty-links[data-tone="auto"] a > svg > g circle[stroke] { stroke: currentColor; }
+  .orty-links[data-tone="auto"] .borty svg svg path { stroke: #ffd633; }
 }
 @media (pointer: coarse) { .orty-links a { min-height: 44px; } }
 @media (prefers-reduced-motion: no-preference) {
   .orty-links a, .orty-divider::before { transition: transform 180ms ease, box-shadow 180ms ease; }
-  .orty-links a:is(:hover, :focus-visible) { transform: translateX(3px); }
+  .orty-row a:is(:hover, :focus-visible) { transform: translateX(3px); }
   .orty-links:has(a:is(:hover, :focus-visible, :active)) .orty-divider::before { transform: scale(1.5); }
 }
 .orty-meta {
@@ -200,7 +204,6 @@ pre{margin:0;font:14px/1.6 ui-monospace,Menlo,monospace}.tape pre{white-space:pr
   padding: 0 12px;
   font: 14px/1.4 system-ui, sans-serif;
 }
-.orty-meta.orty-license { padding-top: 6px; column-gap: 5px; }
 .orty-meta.orty-credit { padding: 0 12px 8px; font-size: 13px; }
 .orty-meta a {
   display: inline-flex;
@@ -217,6 +220,7 @@ pre{margin:0;font:14px/1.6 ui-monospace,Menlo,monospace}.tape pre{white-space:pr
 .orty-meta .author::before { background: #dc5263; height: 14px; clip-path: polygon(0 24%,12% 5%,32% 5%,50% 21%,68% 5%,88% 5%,100% 24%,98% 45%,50% 96%,2% 45%); }
 @media (max-width: 460px) {
   .orty-meta { gap: 0 14px; font-size: 13px; }
+  .orty-license { font-size: 13px; }
 }
 @media (pointer: coarse) { .orty-meta a { min-height: 44px; } }
 /* orty:end */
@@ -324,8 +328,31 @@ cp .env.template .env</pre><p>Put in your token, your address and your Telegram 
   <svg id="pile" viewBox="0 0 1200 230" aria-hidden="true"></svg>
 </section>
 <!-- orty:start -->
-<div class="orty-meta orty-license">License: <a href="https://spdx.org/licenses/MIT.html">MIT</a></div>
 <div class="orty-links" data-tone="dark" role="navigation" aria-label="Orty projects">
+<div class="orty-here"><a aria-current="true" class="doorty" href="https://do.orty.md/" aria-label="Doorty"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 213 55" fill="#087970">
+<svg x="0" y="6" width="38" height="38" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<rect width="64" height="64" rx="14" fill="#ff8f6b"/>
+<path d="M13 64V13h34v51z" fill="#2a1840"/>
+<path d="M31 13 51 7v57H31z" fill="#14a39a"/>
+<path d="M35 19l12-3.200V31l-12 1.500zM35 38l12-1v20H35z" fill="#0f857e"/>
+<circle cx="35" cy="35.2" r="2.3" fill="#ffc21a"/>
+<circle cx="18" cy="31" r="3.7" fill="#fff"/>
+<circle cx="18.8" cy="31.3" r="1.7" fill="#2a1840"/>
+<circle cx="26" cy="31" r="3.7" fill="#fff"/>
+<circle cx="26.8" cy="31.3" r="1.7" fill="#2a1840"/>
+</svg>
+<g transform="translate(46 0)">
+<g fill-rule="evenodd">
+<path d="M1 6H15C40 6 40 42 15 42H1ZM11 15V33H15C27 33 27 15 15 15Z"/>
+</g>
+<circle cx="48" cy="28" r="10" fill="none" stroke="#087970" stroke-width="8"/>
+<g transform="translate(64 0)">
+<circle cx="14" cy="28" r="10" fill="none" stroke="#087970" stroke-width="8"/>
+<path d="M31 15H40V20Q43 14 50 14V23Q40 22 40 32V42H31ZM54 9L63 6V15H70V23H63V31Q63 36 70 34V42Q54 46 54 33V23H51V15H54Z M71 15H81L86 31L91 15H101L90 44Q86 55 73 53V45Q81 46 81 41Z"/>
+</g>
+</g>
+</svg></a><span class="orty-license">License: <a href="https://spdx.org/licenses/MIT.html">MIT</a></span></div>
+<div class="orty-row">
 <div><a class="orty-home" href="https://orty.md/" aria-label="orty.md"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 158 56" fill="currentColor">
 <g transform="translate(20 22)" fill="#2846d0">
 <rect x="-4" y="-20" width="8" height="40" rx="1" transform="rotate(0)"/>
@@ -376,30 +403,8 @@ cp .env.template .env</pre><p>Put in your token, your address and your Telegram 
 </g>
 </g>
 </svg></a></li>
-<li><a class="doorty" href="https://do.orty.md/" aria-label="Doorty"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 213 55" fill="#087970">
-<svg x="0" y="6" width="38" height="38" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-<rect width="64" height="64" rx="14" fill="#ff8f6b"/>
-<path d="M13 64V13h34v51z" fill="#2a1840"/>
-<path d="M31 13 51 7v57H31z" fill="#14a39a"/>
-<path d="M35 19l12-3.200V31l-12 1.500zM35 38l12-1v20H35z" fill="#0f857e"/>
-<circle cx="35" cy="35.2" r="2.3" fill="#ffc21a"/>
-<circle cx="18" cy="31" r="3.7" fill="#fff"/>
-<circle cx="18.8" cy="31.3" r="1.7" fill="#2a1840"/>
-<circle cx="26" cy="31" r="3.7" fill="#fff"/>
-<circle cx="26.8" cy="31.3" r="1.7" fill="#2a1840"/>
-</svg>
-<g transform="translate(46 0)">
-<g fill-rule="evenodd">
-<path d="M1 6H15C40 6 40 42 15 42H1ZM11 15V33H15C27 33 27 15 15 15Z"/>
-</g>
-<circle cx="48" cy="28" r="10" fill="none" stroke="#087970" stroke-width="8"/>
-<g transform="translate(64 0)">
-<circle cx="14" cy="28" r="10" fill="none" stroke="#087970" stroke-width="8"/>
-<path d="M31 15H40V20Q43 14 50 14V23Q40 22 40 32V42H31ZM54 9L63 6V15H70V23H63V31Q63 36 70 34V42Q54 46 54 33V23H51V15H54Z M71 15H81L86 31L91 15H101L90 44Q86 55 73 53V45Q81 46 81 41Z"/>
-</g>
-</g>
-</svg></a></li>
 </ul>
+</div>
 </div>
 <div class="orty-meta"><a class="ukraine" href="https://war.ukraine.ua/">Support Ukraine</a><a class="author" href="https://support.dmytrohoi.com/">Support the author</a></div>
 <div class="orty-meta orty-credit"><a href="https://war.ukraine.ua/">Made in Ukraine during the war.</a></div>
