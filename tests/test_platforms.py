@@ -290,19 +290,22 @@ def test_data_in_the_address_of_the_page(address, inside, kept, taken):
         Object.defineProperty(globalThis, 'sessionStorage', {{ value: {{
           getItem: (x) => store.get(x) ?? null,
           setItem: (x, y) => store.set(x, y),
+          removeItem: (x) => store.delete(x),
         }} }});
         const {{ forgetLaunch, takeLaunch }} = await import(
           {json.dumps(file.as_uri())});
         if (kept === 'signed out') forgetLaunch('old');
         const taken = await takeLaunch();
-        console.log(JSON.stringify([taken, location.hash]));
+        const left = store.get('tgWebAppData') ?? null;
+        console.log(JSON.stringify([taken, location.hash, left]));
     """
     result = subprocess.run(
         ["node", "--input-type=module", "-e", code],
         capture_output=True, text=True, check=True,
     )
     rest = "" if "tgWebApp" in address else address
-    assert json.loads(result.stdout) == [taken, rest]
+    left = taken if "tgWebApp" in address or taken is not None else kept or None
+    assert json.loads(result.stdout) == [taken, rest, left]
 
 
 def test_secrets_are_not_in_git():

@@ -161,6 +161,10 @@ async function open() {
       createPage(signal).show(h('h1', {}, 'Nobody opens this door'),
         h('p', {}, 'The group or the bot is not here, or you can no longer change it. Only people who can ban users in a group see it.'),
         h('p', {}, link('#/', 'Back to my doors', { class: 'big' })));
+    } else if (error.status === 429) {
+      createPage(signal).show(h('h1', {}, 'Too many attempts'),
+        h('p', {}, 'Your settings are safe. Wait a minute and try again.'),
+        h('p', {}, h('button', { class: 'big', onclick: open }, 'Try again')));
     } else {
       createPage(signal).show(h('h1', {}, "The dashboard doesn't answer"),
         h('p', {}, 'Your settings are safe. Check your connection and try again.'),

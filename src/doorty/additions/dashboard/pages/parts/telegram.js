@@ -62,11 +62,12 @@ function isWindowOfBot() {
   });
 }
 
-// Browsers can forbid to keep things in a frame, then a new load of the page asks
-// to open the window again
+// Browsers can forbid to keep things in a frame. Then the first address signs in
+// again after a sign-out, until its data is too old (10 minutes)
 function keep(name, value) {
   try {
-    sessionStorage.setItem(name, value);
+    if (value === null) sessionStorage.removeItem(name);
+    else sessionStorage.setItem(name, value);
   } catch { /* see above */ }
 }
 function getKept(name) {
@@ -93,6 +94,8 @@ export async function takeLaunch() {
   if (isNew) history.replaceState(null, '', '/');
   // The app can load the page again: without the data, or with the old one
   let launch = isNew ? read(hash) : getKept(DATA);
+  // An address that is not clear, the data from before is not for it
+  if (isNew && launch === null) keep(DATA, null);
   if (launch === null || !await isWindowOfBot()) return null;
   if (launch === getKept(USED)) launch = '';
   keep(DATA, launch);
