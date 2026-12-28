@@ -17,7 +17,7 @@ Doorty guards the door of a group. It does not check or keep what people write t
 - **Sums without names or groups** stay for the whole service: how many people came in, left or were removed. The site can show them.
 - **Nothing is sold,** and there are no ads. The data is only on Cloudflare and in Telegram.
 
-**To delete the data:** remove the bot from the group, or disconnect your bot in the dashboard. For everything else, write to CONTACT.
+**To delete the data:** remove the bot from the group, or disconnect your bot in the dashboard. For everything else, go to [support.dmytrohoi.com](https://support.dmytrohoi.com/).
 
 ---
 
@@ -38,4 +38,4 @@ Doorty стереже двері групи. Він не перевіряє і �
 - **Суми без імен і груп** лишаються для всього сервісу: скільки людей прийшло, вийшло чи було вилучено. Сайт може їх показувати.
 - **Нічого не продається,** реклами немає. Дані є лише на Cloudflare і в Telegram.
 
-**Щоб видалити дані:** приберіть бота з групи або від'єднайте свого бота в панелі. Щодо решти пишіть на CONTACT.
+**Щоб видалити дані:** приберіть бота з групи або від'єднайте свого бота в панелі. Щодо решти — [support.dmytrohoi.com](https://support.dmytrohoi.com/uk/).
