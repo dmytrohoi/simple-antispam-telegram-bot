@@ -136,6 +136,12 @@ class Web(ABC):
         Check a signature, RS256 or ES256, with a public key (JWK).
         """
 
+    @abstractmethod
+    async def start_timer(self):
+        """
+        Call additions every 10 minutes from now on, if it is not so yet.
+        """
+
 
 def get_chat_id(update: dict) -> int | None:
     """
@@ -224,6 +230,26 @@ async def take_update(house: "House", request: Request, name: str) -> Response:
 
 
 async def connect(house: "House", request: Request) -> Response:
+    """
+    Connect the main bot and start the timer of additions.
+    """
+    response = await connect_bot(house, request)
+    if response.status == 429 or not any(x.needs_web for x in house.additions):
+        return response
+    try:
+        # Also if the bot is not connected: the timer tries it again
+        await house.web.start_timer()
+    except Exception as e:
+        logger.error(f"The timer is not started: {type(e).__name__}")
+        if response.status == 200:
+            return Response(502, (
+                "❌ The bot is connected, but its timer does not work.\n\n"
+                "Open this page again in a minute."
+            ))
+    return response
+
+
+async def connect_bot(house: "House", request: Request) -> Response:
     """
     Tell Telegram that the main bot is here.
 

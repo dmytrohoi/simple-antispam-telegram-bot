@@ -184,6 +184,14 @@ async def test_settings_buttons(env):
     assert env.telegram.names[-1] == "DeleteMessage"
 
 
+async def test_settings_show_a_change_after_a_late_press(env):
+    env.telegram.errors["AnswerCallbackQuery"] = TelegramBadRequest
+    await env.click("settings:timeout_action:ban", user=ADMIN)
+    assert env.telegram.names[-1] == "EditMessageText"
+    await env.click("settings:close:", user=ADMIN)
+    assert env.telegram.names[-1] == "DeleteMessage"
+
+
 @pytest.mark.parametrize(
     ("data", "user"),
     [

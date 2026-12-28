@@ -4,21 +4,32 @@ import ast
 import asyncio
 import json
 import os
+import shutil
 import sqlite3
 import subprocess
 import sys
 import threading
 import time
 from datetime import timedelta
+from importlib import import_module
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+from aiogram import Bot
 from aiogram.exceptions import (
     ClientDecodeError,
     TelegramBadRequest,
+    TelegramNetworkError,
     TelegramServerError,
 )
-from aiogram.methods import LeaveChat
+from aiogram.methods import (
+    AnswerCallbackQuery,
+    BanChatMember,
+    LeaveChat,
+    SendMessage,
+    UnbanChatMember,
+)
 from apscheduler.triggers.interval import IntervalTrigger
 from loguru import logger
 
@@ -26,6 +37,7 @@ from doorty.additions.dashboard import Dashboard
 from doorty.additions.dashboard.settings import DashboardSettings
 from doorty.additions.multi_bots.settings import MultiBotsSettings
 from doorty.bot import doorty
+from doorty.cloudflare import clock
 from doorty.cloudflare import deploy as module
 from doorty.cloudflare import newcomers as cloudflare
 from doorty.config import PREFIX, Settings
@@ -42,6 +54,7 @@ from doorty.server.database import MIGRATIONS
 from .conftest import (
     CHAT,
     USER,
+    FakeStorage,
     open_cloudflare,
     open_server,
     restricted,
@@ -105,10 +118,19 @@ def read_config(name):
 def test_configs_of_cloudflare():
     base, public = read_config("wrangler.jsonc"), read_config("public.jsonc")
     for name in (
-        "compatibility_date", "compatibility_flags", "durable_objects",
-        "migrations", "observability",
+        "compatibility_date", "compatibility_flags", "observability",
     ):
         assert base[name] == public[name], name
+    # The public bot also has a clock
+    [guard], [*public_objects] = (
+        x["durable_objects"]["bindings"] for x in (base, public)
+    )
+    assert public_objects == [guard, {"name": "CLOCK", "class_name": "Clock"}]
+    assert public["migrations"] == [
+        *base["migrations"], {"tag": "v2", "new_sqlite_classes": ["Clock"]},
+    ]
+    # An account on the free plan has only 5 of them
+    assert public["triggers"] == {"crons": []}
     # Addresses of requests have tokens of bots
     assert base["observability"]["logs"]["invocation_logs"] is False
     assert base["observability"]["traces"]["enabled"] is False
@@ -135,6 +157,152 @@ def test_configs_of_cloudflare():
     assert not {x.split("/")[0] for x in files if "/" in x} - {
         "dashboard", "multi_bots",
     }
+
+
+async def test_clock(monkeypatch):
+    storage, now = FakeStorage(), 1_800_000_123.4
+    monkeypatch.setattr(clock.time, "time", lambda: now)
+    await clock.start(storage)
+    assert int(storage.alarm) == int(now)
+
+    async def fail():
+        assert storage.alarm == 1_800_000_600, "the next time is set first"
+        raise ValueError
+
+    with pytest.raises(ValueError):
+        await clock.tick(storage, fail)
+    # The one that works is not moved
+    await clock.start(storage)
+    assert storage.alarm == 1_800_000_600
+    # Exactly at the time, the next one is not the same
+    now = 1_800_000_600.0
+    done = []
+
+    async def work():
+        done.append(1)
+
+    await clock.tick(storage, work)
+    assert (storage.alarm, done) == (1_800_001_200, [1])
+
+
+@pytest.mark.parametrize(("method", "limits"), [
+    (AnswerCallbackQuery(callback_query_id="1"), [8, 8]),
+    (LeaveChat(chat_id=1), [8, 8]),
+    (SendMessage(chat_id=1, text="x"), [25]),
+    (BanChatMember(chat_id=1, user_id=1), [8]),
+    (UnbanChatMember(chat_id=1, user_id=1), [8]),
+])
+async def test_calls_that_get_stuck(monkeypatch, method, limits):
+    seen = []
+
+    async def fetch(url, **options):
+        raise OSError(url)
+
+    def set_timeout(stop, milliseconds):
+        seen.append(milliseconds / 1000)
+
+    abort = SimpleNamespace(bind=lambda controller: None)
+    controller = SimpleNamespace(abort=abort, signal=None)
+    monkeypatch.setitem(sys.modules, "js", SimpleNamespace(
+        AbortController=SimpleNamespace(new=lambda: controller),
+        setTimeout=set_timeout,
+        clearTimeout=lambda timer: None,
+    ))
+    monkeypatch.setitem(sys.modules, "workers", SimpleNamespace(fetch=fetch))
+    monkeypatch.delitem(sys.modules, "doorty.cloudflare.session", False)
+    session = import_module("doorty.cloudflare.session")
+    monkeypatch.delitem(sys.modules, "doorty.cloudflare.session")
+    bot = Bot(TOKEN, session=session.FetchSession())
+    with pytest.raises(TelegramNetworkError) as e:
+        await bot(method)
+    assert seen == limits
+    assert TOKEN not in str(e.value)
+
+
+# What a person has in the address, what the page takes from it
+# "inside" is how the app answers the page: "Telegram.WebView" in Android,
+# "TelegramGameProxy" in others. The browser inside Telegram does not answer
+@pytest.mark.parametrize(("address", "inside", "kept", "taken"), [
+    ("#tgWebAppData=new", "Telegram.WebView", "", "new"),
+    ("#tgWebAppData=evil", "nobody", "", None),
+    ("#tgWebAppData=evil", "another event", "", None),
+    ("", "nobody", "old", None),
+    # Signed out here before, the web version loads the first address again
+    ("", True, "signed out", ""),
+    ("#tgWebAppData=old", True, "signed out", ""),
+    ("#tgWebAppData=new", True, "signed out", "new"),
+    # In a frame
+    ("#tgWebAppData=new", "https://web.telegram.org", "", "new"),
+    ("#tgWebAppData=evil", "https://evil.example", "", None),
+    ("#tgWebAppData=evil", "another frame", "", None),
+    ("#tgWebAppData=evil", "a game", "", None),
+    ("#tgWebAppData=a%3D1%26b%3D2&tgWebAppVersion=9.1", True, "", "a=1&b=2"),
+    ("#tgWebAppData=new", True, "old", "new"),
+    ("", True, "old", "old"),
+    ("", True, "", None),
+    ("", False, "old", None),
+    ("#/house", True, "", None),
+    ("#tgWebAppData=a", False, "", None),
+    ("#tgWebAppVersion=9.1", True, "old", None),
+    ("#tgWebAppData=evil&tgWebAppData=real", True, "", None),
+    ("#tgWebAppData=evil?tgWebAppData=real", True, "", None),
+    ("#tgWebAppD%61ta=evil&tgWebAppData=real", True, "", None),
+    ("#tgWebAppD%61ta=evil&x?tgWebAppData=real&y=1", True, "", None),
+    ("#x&tgWebAppData=real", True, "", None),
+    ("#%74gWebAppData=evil&tgWebAppVersion=9.1", True, "", None),
+])
+def test_data_in_the_address_of_the_page(address, inside, kept, taken):
+    if not shutil.which("node"):
+        pytest.skip("Node.js is not installed")
+    file = PROJECT / "src/doorty/additions/dashboard/pages/parts/telegram.js"
+    values = {"address": address, "inside": inside, "kept": kept}
+    code = f"""
+        const {{ address, inside, kept }} = {json.dumps(values)};
+        let listen;
+        const isFrame = /^(https|another frame|a game)/.test(inside);
+        const frame = {{ postMessage(text, target) {{
+          if (target !== 'https://web.telegram.org') throw Error(target);
+          if (JSON.parse(text).eventType !== 'web_app_request_theme') return;
+          if (inside === 'a game') return;
+          const other = inside === 'another frame';
+          listen({{
+            source: other ? {{}} : frame,
+            origin: other ? 'https://web.telegram.org' : inside,
+            data: JSON.stringify({{ eventType: 'theme_changed' }}),
+          }});
+        }} }};
+        const store = new Map(kept ? [['tgWebAppData', kept]] : []);
+        const answer = (name) => {{
+          if (name !== 'web_app_request_theme' || inside === 'nobody') return;
+          const event = inside === 'another event' ? 'x' : 'theme_changed';
+          if (inside === 'Telegram.WebView') Telegram.WebView.receiveEvent(event);
+          else TelegramGameProxy.receiveEvent(event);
+        }};
+        Object.assign(globalThis, {{
+          window: globalThis, parent: isFrame ? frame : globalThis,
+          addEventListener: (name, work) => {{ listen = work; }},
+          location: {{ hash: address, origin: 'https://a.example' }},
+          history: {{ replaceState() {{ location.hash = ''; }} }},
+          document: {{ addEventListener() {{}} }},
+          TelegramWebviewProxy: inside && !isFrame && {{ postEvent: answer }},
+          setTimeout: queueMicrotask,
+        }});
+        Object.defineProperty(globalThis, 'sessionStorage', {{ value: {{
+          getItem: (x) => store.get(x) ?? null,
+          setItem: (x, y) => store.set(x, y),
+        }} }});
+        const {{ forgetLaunch, takeLaunch }} = await import(
+          {json.dumps(file.as_uri())});
+        if (kept === 'signed out') forgetLaunch('old');
+        const taken = await takeLaunch();
+        console.log(JSON.stringify([taken, location.hash]));
+    """
+    result = subprocess.run(
+        ["node", "--input-type=module", "-e", code],
+        capture_output=True, text=True, check=True,
+    )
+    rest = "" if "tgWebApp" in address else address
+    assert json.loads(result.stdout) == [taken, rest]
 
 
 def test_secrets_are_not_in_git():

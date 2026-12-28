@@ -191,6 +191,9 @@ class FakeStorage:
     def toArray(self):
         return self.rows
 
+    async def getAlarm(self):
+        return self.alarm and self.alarm * 1000
+
     async def setAlarm(self, at):
         self.alarm = at / 1000
 

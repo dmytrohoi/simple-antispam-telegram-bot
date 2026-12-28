@@ -3,6 +3,7 @@ __all__ = ("UPDATES", "set_up")
 from typing import TYPE_CHECKING
 
 from aiogram.methods import (
+    SetChatMenuButton,
     SetMyCommands,
     SetMyDefaultAdministratorRights,
     SetMyDescription,
@@ -58,6 +59,12 @@ async def set_up(door: "Door", address: str):
         looks += [
             SetMyShortDescription(short_description=info.short_description),
             SetMyDescription(description=info.description),
+        ]
+    if is_main:
+        looks += [
+            SetChatMenuButton(menu_button=button)
+            for x in house.additions
+            if (button := x.get_menu_button(house))
         ]
     looks += [
         SetMyDefaultAdministratorRights(

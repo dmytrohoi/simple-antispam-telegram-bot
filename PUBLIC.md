@@ -81,7 +81,7 @@ Open `.env.public`. Git ignores this file, and your usual `.env` is not touched.
 uv run python -m doorty deploy --public
 ```
 
-It creates a separate database and checks the settings before it sends anything. Answer `y` when it asks about the tables. The bot connects itself in 10 minutes or less. To do it now, open `/connect` on your address.
+It creates a separate database and checks the settings before it sends anything. Answer `y` when it asks about the tables. Then open `/connect` on your address once: it connects the bot and starts the clock that wakes it every 10 minutes.
 
 > [!TIP]
 > **It works if** you can sign in on the page, and the bot answers `/start` in a private chat.
@@ -117,7 +117,7 @@ Put the username of the bot and the address of the page into [website/config.js]
 
 ## What is stored
 
-- **About people who sign in:** Telegram ID, name, and which groups they manage. A sign-in works for 12 hours.
+- **About people who sign in:** Telegram ID, name, and which groups they manage. A sign-in works for 12 hours. The **Dashboard** button next to the message field opens the page inside Telegram and signs in by itself.
 - **About groups:** the name, settings, and how many people came in, left or were shown out. No names of new members and no messages.
 - **About connected bots:** the name and the token. The token is encrypted, and the key is not in the database.
 
@@ -130,6 +130,8 @@ Put the username of the bot and the address of the page into [website/config.js]
 git pull
 uv run python -m doorty deploy --public
 ```
+
+Then open `/connect` once, like after the first deploy. It also sets the **Dashboard** button.
 
 Groups, connected bots and numbers stay.
 
@@ -144,6 +146,7 @@ The "house we guard" on the site shows only sums: how many groups there are, and
 | "There is no doorty_… in .env.public" | Fill in this setting and deploy again |
 | "Telegram's answer couldn't be confirmed" after the sign-in | Check the allowed URL in **Login Widget** and `doorty_dashboard__client_secret`, then deploy again |
 | A person does not see their group | They need the **Ban users** right there. If the bot was in the group before, send `/settings` in it |
+| There is no **Dashboard** button in the chat with the bot | Open `/connect` once more, then close the chat and open it again |
 | "Telegram refuses the token" on the page of a bot | Its token was replaced in @BotFather. The owner connects the bot again with the new one |
 | "Another program has taken this bot over" | The same token is used somewhere else. Stop it there, then press **Connect again** |
 | Somebody uses the bot for spam | Open **Whole house** → **Blocked** and block the group or the bot |

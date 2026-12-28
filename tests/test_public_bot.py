@@ -8,10 +8,11 @@ The story of the public bot in the real Workers runtime.
 import json
 import shutil
 import time
+from collections import namedtuple
 
 import pytest
 
-from .public import make_token
+from .public import make_launch, make_token
 from .public_server import (
     MAIN,
     OWN,
@@ -23,6 +24,7 @@ from .test_whole_bot import OWNER, TOKEN, wait_for
 
 pytestmark = pytest.mark.slow
 
+User = namedtuple("User", "id first_name")
 GROUP = {"id": -1001111111111, "type": "supergroup", "title": "Neighbours"}
 NEIGHBOUR = {"id": 2, "is_bot": False, "first_name": "Taras"}
 OWN_TOKEN = make_token(OWN)
@@ -62,6 +64,27 @@ def test_story_of_the_public_bot(program):
     assert (status, headers["Access-Control-Allow-Origin"]) == (200, "*")
     assert json.loads(text)["bot"]["username"] == "doorty_bot"
 
+    # The clock works by itself, nobody has called the timer yet
+    wait_for(lambda: telegram.of("getWebhookInfo"), 20)
+    [button] = telegram.of("setChatMenuButton")
+    assert json.loads(button["menu_button"]) == {
+        "type": "web_app",
+        "text": "Dashboard",
+        "web_app": {"url": program.address},
+    }
+
+    # The page inside Telegram
+    status, answer = stranger.call("POST", "telegram", {
+        "launch": make_launch(User(NEIGHBOUR["id"], "Taras"), TOKEN),
+    })
+    assert status == 200, answer
+    assert stranger.cookies == {}
+    status, _, text = stranger.open("GET", "/api/me", headers={
+        "Authorization": f"Bearer {answer['session']}",
+    })
+    assert (status, json.loads(text)["id"]) == (200, NEIGHBOUR["id"])
+    assert stranger.call("GET", "me")[0] == 401
+
     # The owner of the service signs in, then a neighbour with their own bot
     owner = Visitor(program).sign_in(1)
     me = owner.get("me")
@@ -85,6 +108,15 @@ def test_story_of_the_public_bot(program):
     check = neighbour.get(f"bots/{OWN}/check")
     assert (check["token"], check["webhook"]) == (True, "ok")
     assert check["started_at"] and check["last_update_at"]
+
+    # A call to Telegram that gets stuck is sent again
+    telegram.stuck.add("answerCallbackQuery")
+    started_at = time.time()
+    chat = {"id": NEIGHBOUR["id"], "type": "private"}
+    program.press(NEIGHBOUR, "trial", chat=chat)
+    assert "The door is open" in telegram.of("editMessageText")[-1]["text"]
+    assert not telegram.stuck
+    assert time.time() - started_at < 11
     program.add_bot(GROUP, by=OWNER)
     assert telegram.of("leaveChat")[-1]["bot_id"] == OWN
     program.add_bot(GROUP, by=NEIGHBOUR, is_on=False)

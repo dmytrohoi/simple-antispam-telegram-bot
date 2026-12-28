@@ -1,12 +1,13 @@
 """The public bot with a fake Telegram, for tests of additions."""
 
 import base64
+import hmac
 import json
 import time
 from collections import Counter
 from dataclasses import replace
 from datetime import UTC, datetime
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 
 from aiogram import types as t
 from aiogram.exceptions import TelegramUnauthorizedError
@@ -134,6 +135,13 @@ class FakeWeb(Web):
         # Codes of Telegram Login that are not used yet
         self.codes = {}
         self.asked = []
+        self.timer_starts = 0
+        self.is_timer_broken = False
+
+    async def start_timer(self):
+        if self.is_timer_broken:
+            raise OSError
+        self.timer_starts += 1
 
     def get_newcomers(self, bot_id, chat_id):
         return self.newcomers.setdefault(
@@ -219,6 +227,28 @@ def get_claims(user, **changes):
         "exp": now + 300,
         **changes,
     }
+
+
+def make_launch(user, token, /, **changes):
+    """Make the data that Telegram gives to a page inside it."""
+    data = {
+        "query_id": "AAHdF6IQAAAAAN0XohDhrOrc",
+        "user": json.dumps({
+            "id": user.id,
+            "first_name": user.first_name,
+            "last_name": "",
+            "language_code": "uk",
+            "allows_write_to_pm": True,
+            "photo_url": "https://t.me/i/userpic/320/a.svg",
+        }, ensure_ascii=False, separators=(",", ":")),
+        "auth_date": str(int(time.time())),
+        "signature": "x" * 86,
+        **changes,
+    }
+    text = "\n".join(f"{k}={data[k]}" for k in sorted(data))
+    key = hmac.new(b"WebAppData", token.encode(), "sha256").digest()
+    data["hash"] = hmac.new(key, text.encode(), "sha256").hexdigest()
+    return urlencode(data, quote_via=quote)
 
 
 class Browser:
@@ -328,6 +358,10 @@ class World:
         self.telegram.calls.clear()
         self.telegram.log.clear()
         return self
+
+    def make_launch(self, user, /, **changes):
+        token = self.house.settings.telegram.token.get_secret_value()
+        return make_launch(user, token, **changes)
 
     def browser(self, user=None):
         return Browser(self, user)

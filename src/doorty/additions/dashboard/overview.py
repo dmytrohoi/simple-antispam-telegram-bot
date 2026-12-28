@@ -82,12 +82,18 @@ async def get_overview(
     Get numbers of the whole service, without names of people and groups.
     """
     settings, bot = house.read(DashboardSettings), house.main.bot
+    try:
+        # Usually it works already, this repairs it if it does not
+        await house.web.start_timer()
+    except Exception as e:
+        logger.error(f"The timer is not started: {type(e).__name__}")
 
     async def can_write() -> bool:
         # An error if the person has not pressed Start. They see "typing..."
         try:
             await bot.send_chat_action(session.user_id, "typing")
-        except Exception:
+        except Exception as e:
+            logger.info(f"The bot can't write to the owner: {e}")
             return False
         return True
 

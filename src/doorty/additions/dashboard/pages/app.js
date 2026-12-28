@@ -1,10 +1,11 @@
-import { ApiError, call } from './parts/api.js';
+import { ApiError, call, signInWith } from './parts/api.js';
 import { h, link } from './parts/dom.js';
 import { showBot } from './parts/bot.js';
 import { showGroup } from './parts/group.js';
 import { showHome } from './parts/home.js';
 import { showHouse } from './parts/house.js';
 import { showOurs, showOwn, showStart } from './parts/start.js';
+import { forgetLaunch, takeLaunch } from './parts/telegram.js';
 import { showWelcome } from './parts/welcome.js';
 
 const PAGES = [
@@ -20,14 +21,17 @@ const NEXT = 'next';
 const REASONS = {
   failed: "Telegram's answer couldn't be confirmed. Try to sign in once more.",
   cancelled: 'You closed the sign-in. Try once more when you are ready.',
+  launch: "Telegram's answer is too old or couldn't be confirmed. Close this window and press the Dashboard button again.",
   ended: 'Your sign-in has ended. Sign in again to continue.',
   out: 'You are signed out.',
   everywhere: 'You are signed out in all browsers.',
 };
+const OPEN_AGAIN = 'Close this window and press the Dashboard button in the chat with the bot. It signs you in.';
 
 const main = document.getElementById('page');
 const menu = document.getElementById('menu');
 const notice = document.getElementById('notice');
+const launch = await takeLaunch();
 let me = null;
 let visit = new AbortController();
 
@@ -43,6 +47,12 @@ function createPage(signal) {
     },
     /** Sign in and come back to the same step. */
     signIn(path = getPath()) {
+      // Telegram gives new data only to a new window, and its sign-in page does
+      // not open in a frame
+      if (launch !== null || parent !== window) {
+        notice.textContent = OPEN_AGAIN;
+        return;
+      }
       sessionStorage.setItem(NEXT, path);
       location.assign('/login');
     },
@@ -93,6 +103,7 @@ function showMenu() {
         }
       }
       // The next person here should not get to the page of this one
+      if (launch) forgetLaunch(launch);
       history.replaceState(null, '', '/');
       showSignedOut(reason);
     },
@@ -119,6 +130,15 @@ async function open() {
   notice.textContent = '';
   main.classList.add('old');
   try {
+    // Signed out here before, and the cookie is of a usual browser
+    if (launch === '') {
+      await showSignedOut('out');
+      return undefined;
+    }
+    if (launch !== null && !open.isSignedIn) {
+      await signInWith(launch);
+      open.isSignedIn = true;
+    }
     me ??= await call('GET', 'me');
     const path = getPath();
     const [match, show] = PAGES.map(([pattern, page]) => [pattern.exec(path), page]).find(([x]) => x) ?? [];
@@ -135,7 +155,8 @@ async function open() {
   } catch (error) {
     if (!(error instanceof ApiError)) throw error;
     if (signal.aborted) return undefined;
-    if (error.status === 401) await showSignedOut(new URLSearchParams(location.search).get('login') ?? (me && 'ended'));
+    if (error.message === 'wrong_launch') await showSignedOut('launch');
+    else if (error.status === 401) await showSignedOut(new URLSearchParams(location.search).get('login') ?? (me && 'ended'));
     else if (error.status === 404) {
       createPage(signal).show(h('h1', {}, 'Nobody opens this door'),
         h('p', {}, 'The group or the bot is not here, or you can no longer change it. Only people who can ban users in a group see it.'),
@@ -153,7 +174,7 @@ async function open() {
 
 addEventListener('hashchange', open);
 // The step that was open before the sign-in
-const next = sessionStorage.getItem(NEXT);
+const next = launch !== null || parent !== window ? null : sessionStorage.getItem(NEXT);
 const isFailed = new URLSearchParams(location.search).has('login');
 if (next !== null && !isFailed) {
   sessionStorage.removeItem(NEXT);

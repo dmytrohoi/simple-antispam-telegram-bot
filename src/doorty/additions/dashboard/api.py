@@ -24,7 +24,12 @@ from doorty.web import Response
 
 from .bots import check_bot, connect_again, open_bot, show_bot
 from .errors import ApiError, hidden, read_body, read_id
-from .login import get_session, require_fresh, sign_out
+from .login import (
+    get_session,
+    login_inside_telegram,
+    require_fresh,
+    sign_out,
+)
 from .overview import answer_overview
 from .parts import get_parts
 from .settings import DashboardSettings, is_owner
@@ -53,6 +58,8 @@ async def answer_api(house: "House", request: "Request") -> Response:
     # Another site can't send changes with the cookie of the person
     if request.method != "GET" and request.headers.get("origin") != address:
         raise ApiError(403, "wrong_origin")
+    if (request.method, request.path) == ("POST", "/api/telegram"):
+        return await login_inside_telegram(house, request)
 
     session = await get_session(house, request)
     if session is None:
@@ -65,9 +72,9 @@ async def answer_api(house: "House", request: "Request") -> Response:
         case ("GET", "me"):
             return Response.json(await get_me(house, session))
         case ("DELETE", "session"):
-            return await sign_out(house, session, is_everywhere=False)
+            return await sign_out(house, request, session, False)
         case ("DELETE", "sessions"):
-            return await sign_out(house, session, is_everywhere=True)
+            return await sign_out(house, request, session, True)
         case ("GET", "groups"):
             offset = read_offset(request)
             return Response.json(await get_groups(house, session, offset))

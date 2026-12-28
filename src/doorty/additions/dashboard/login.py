@@ -1,13 +1,20 @@
 """
-Sign-in with Telegram: OpenID Connect with PKCE.
+Sign-in with Telegram, there are two ways.
 
+In a browser: OpenID Connect with PKCE, then a cookie.
 https://core.telegram.org/bots/telegram-login
+
+Inside Telegram, with the menu button of the bot: Telegram gives the page data
+with a signature. Such a page can be in a frame, where browsers do not send
+cookies, so it sends its session in a header and does not keep it.
+https://core.telegram.org/bots/webapps#validating-data-received-via-the-mini-app
 """
 
 __all__ = (
     "Session",
     "finish_login",
     "get_session",
+    "login_inside_telegram",
     "require_fresh",
     "sign_out",
     "start_login",
@@ -21,13 +28,13 @@ import secrets
 import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
-from urllib.parse import urlencode
+from urllib.parse import parse_qsl, urlencode
 
 from loguru import logger
 
 from doorty.web import Response
 
-from .errors import ApiError
+from .errors import ApiError, read_body
 from .settings import DashboardSettings
 
 if TYPE_CHECKING:
@@ -173,8 +180,13 @@ async def finish_login(house: "House", request: "Request") -> Response:
         if not query.get("code"):
             return redirect("/?login=cancelled", forget_login)
         user_id, name = await get_person(house, query["code"], verifier, nonce)
-        session = await start_session(house, request, user_id, name)
-        return redirect("/", forget_login, session)
+        session = await start_session(
+            house, user_id, name, int(time.time()),
+            old=get_cookie(request, SESSION),
+        )
+        return redirect(
+            "/", forget_login, make_cookie(SESSION, session, SESSION_TIME)
+        )
     except Exception as e:
         reason = e if isinstance(e, LoginError) else type(e).__name__
         logger.warning(f"Sign-in is refused: {reason}")
@@ -264,22 +276,75 @@ async def check_token(house: "House", token: str) -> dict:
     return claims
 
 
-async def start_session(
-    house: "House", request: "Request", user_id: int, name: str
-) -> tuple[str, str]:
+async def login_inside_telegram(
+    house: "House", request: "Request"
+) -> Response:
     """
-    Remember the person, returns the header with the cookie.
+    Start a session for the page that Telegram has opened with the menu button.
+    """
+    if await house.web.is_too_often("VISIT", request.visitor):
+        raise ApiError(429, "too_often")
+    launch = (await read_body(request)).get("launch")
+    try:
+        user_id, name, opened_at = check_launch(
+            house.settings.telegram.token.get_secret_value(), launch
+        )
+    except Exception as e:
+        reason = e if isinstance(e, LoginError) else type(e).__name__
+        logger.warning(f"Sign-in inside Telegram is refused: {reason}")
+        raise ApiError(401, "wrong_launch") from None
+    # One person can come from many addresses
+    if await house.web.is_too_often("FRESH", f"launch:{user_id}"):
+        raise ApiError(429, "too_often")
+    # Data that is used again does not make the sign-in newer
+    session = await start_session(house, user_id, name, opened_at)
+    return Response.json({"session": session})
+
+
+def check_launch(token: str, launch: object) -> tuple[int, str, int]:
+    """
+    Check the data of Telegram, returns the ID, the name and the time.
+    """
+    if not isinstance(launch, str):
+        raise LoginError("no data")
+    pairs = parse_qsl(launch, keep_blank_values=True, strict_parsing=True)
+    values = dict(pairs)
+    if len(values) != len(pairs):
+        raise LoginError("a field is repeated")
+    signature = values.pop("hash", "")
+    text = "\n".join(f"{k}={v}" for k, v in sorted(values.items()))
+    key = hmac.digest(b"WebAppData", token.encode(), "sha256")
+    expected = hmac.digest(key, text.encode(), "sha256").hex()
+    if not hmac.compare_digest(signature.encode(), expected.encode()):
+        raise LoginError("wrong signature")
+
+    opened_at, now = int(values["auth_date"]), int(time.time())
+    if not -CLOCK_MARGIN < now - opened_at < LOGIN_TIME + CLOCK_MARGIN:
+        raise LoginError("it was made at another time")
+    user = json.loads(values["user"])
+    user_id = user["id"]
+    if type(user_id) is not int or user_id <= 0:
+        raise LoginError("wrong user ID")
+    names = (user.get("first_name"), user.get("last_name"))
+    name = " ".join(str(x) for x in names if x)
+    return user_id, name[:200], min(opened_at, now)
+
+
+async def start_session(
+    house: "House", user_id: int, name: str, signed_in_at: int, old: str = ""
+) -> str:
+    """
+    Remember the person instead of the one from the old session of the browser.
+
+    Returns the secret that opens the session.
     """
     session = secrets.token_urlsafe(32)
     now = int(time.time())
     await house.database.batch(
-        (
-            "DELETE FROM sessions WHERE id_hash = ?",
-            get_hash(get_cookie(request, SESSION)),
-        ),
+        ("DELETE FROM sessions WHERE id_hash = ?", get_hash(old)),
         (
             "INSERT INTO sessions VALUES (?, ?, ?, ?, ?)",
-            get_hash(session), user_id, name, now, now + SESSION_TIME,
+            get_hash(session), user_id, name, signed_in_at, now + SESSION_TIME,
         ),
         (
             ("INSERT INTO users VALUES (?, ?, ?) "
@@ -287,7 +352,7 @@ async def start_session(
             user_id, now, now,
         ),
     )
-    return make_cookie(SESSION, session, SESSION_TIME)
+    return session
 
 
 async def get_session(
@@ -296,10 +361,16 @@ async def get_session(
     """
     Find who sends the request.
     """
-    cookie = get_cookie(request, SESSION)
-    if not cookie:
+    # A page inside Telegram never uses the cookie, another person could have
+    # signed in there
+    header = request.headers.get("authorization")
+    if header is None:
+        session = get_cookie(request, SESSION)
+    else:
+        session = header.removeprefix("Bearer").strip()
+    if not session:
         return None
-    id_hash, now = get_hash(cookie), int(time.time())
+    id_hash, now = get_hash(session), int(time.time())
     rows = await house.database.run(
         "SELECT * FROM sessions WHERE id_hash = ? AND expires_at > ?",
         id_hash, now,
@@ -315,7 +386,10 @@ async def get_session(
 
 
 async def sign_out(
-    house: "House", session: Session, is_everywhere: bool
+    house: "House",
+    request: "Request",
+    session: Session,
+    is_everywhere: bool,
 ) -> Response:
     """
     Finish the session, or all sessions of the person.
@@ -328,6 +402,9 @@ async def sign_out(
         await house.database.run(
             "DELETE FROM sessions WHERE id_hash = ?", session.id_hash
         )
+    # The cookie can be of another session, see get_session
+    if "authorization" in request.headers:
+        return Response.json({})
     return Response.json({}, headers=[make_cookie(SESSION, "", 0)])
 
 

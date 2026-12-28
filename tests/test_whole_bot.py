@@ -93,6 +93,8 @@ class FakeTelegram(ThreadingHTTPServer):
         # Method: the code of the error
         self.errors = {}
         self.delays = {}
+        # The next call of these methods gets no answer in time
+        self.stuck = set()
         self.members = {OWNER["id"]: {"status": "administrator", **RIGHTS}}
         super().__init__(("127.0.0.1", 0), self.handler)
         threading.Thread(target=self.serve_forever, daemon=True).start()
@@ -142,6 +144,9 @@ class Handler(BaseHTTPRequestHandler):
             data = dict(parse_qsl(body.decode()))
         method = self.path.split("/")[-1]
         time.sleep(self.server.delays.get(method, 0))
+        if method in self.server.stuck:
+            self.server.stuck.discard(method)
+            time.sleep(12)
         result = self.server.answer(method, data)
         answer = {"ok": True, "result": result}
         if status := self.server.errors.get(method, 0):

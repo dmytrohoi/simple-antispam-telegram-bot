@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar, Literal
 
 if TYPE_CHECKING:
-    from aiogram.types import InlineKeyboardButton
+    from aiogram.types import InlineKeyboardButton, MenuButtonWebApp
     from pydantic_settings import BaseSettings
 
     from doorty.door import Door
@@ -83,6 +83,11 @@ class Addition:
         Get rows of buttons for the answers to /start and /settings.
         """
         return []
+
+    def get_menu_button(self, house: "House") -> "MenuButtonWebApp | None":
+        """
+        Get the button next to the message field in a chat with the main bot.
+        """
 
     # ---- bots besides the main one
 

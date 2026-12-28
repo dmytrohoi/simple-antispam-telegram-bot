@@ -10,6 +10,7 @@ from aiogram.exceptions import (
     TelegramForbiddenError,
     TelegramNetworkError,
 )
+from aiogram.utils.web_app import check_webapp_signature
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from cryptography.hazmat.primitives.asymmetric.utils import (
     decode_dss_signature,
@@ -23,6 +24,7 @@ from .public import (
     MAIN,
     OWNER,
     get_claims,
+    make_launch,
     sign,
     to_base64,
 )
@@ -229,6 +231,145 @@ async def test_cookie_of_another_site_under_the_domain(world):
     ):
         response = await browser.ask("GET", "/api/me", cookie=cookie)
         assert response.status == 401, cookie
+
+
+# ---- inside Telegram
+
+
+async def sign_in_inside(world, user, status=200, launch=None, **headers):
+    answer = await world.browser().call(
+        "POST", "telegram", {"launch": launch or world.make_launch(user)},
+        status, **headers,
+    )
+    return answer.get("session") or answer["error"]
+
+
+async def test_sign_in_inside_telegram(world):
+    launch = world.make_launch(ADMIN)
+    token = world.house.settings.telegram.token.get_secret_value()
+    # The function of aiogram, it is written by other people
+    assert check_webapp_signature(token, launch)
+    browser = world.browser()
+    response = await browser.ask("POST", "/api/telegram", {"launch": launch})
+    assert response.status == 200 and browser.cookies == {}
+    session = json.loads(response.body)["session"]
+    header = {"authorization": f"Bearer {session}"}
+    me = await browser.call("GET", "me", **header)
+    assert (me["id"], me["name"], me["is_owner"], me["can_change_bots"]) == (
+        ADMIN.id, "Admin", True, True,
+    )
+    assert session not in str(await world.sql("SELECT * FROM sessions"))
+    await browser.call("DELETE", "session", **header)
+    await browser.call("GET", "me", status=401, **header)
+
+
+@pytest.mark.parametrize("change", [
+    lambda world: "",
+    lambda world: "x",
+    lambda world: "hash=",
+    lambda world: 5,
+    lambda world: {"user": 1},
+    lambda world: make_launch(ADMIN, "555000:" + "B" * 35),
+    lambda world: world.make_launch(OTHER).replace("%3A2%2C", "%3A1%2C"),
+    lambda world: world.make_launch(ADMIN) + "&user=%7B%22id%22%3A5%7D",
+    lambda world: world.make_launch(ADMIN) + "&x=y",
+    lambda world: "user=%7B%22id%22%3A5%7D&" + world.make_launch(ADMIN),
+    lambda world: world.make_launch(ADMIN).split("&hash=")[0],
+    lambda world: world.make_launch(ADMIN, auth_date=str(NOW - 3600)),
+    lambda world: world.make_launch(ADMIN, auth_date=str(NOW + 3600)),
+    lambda world: world.make_launch(ADMIN, auth_date="soon"),
+    lambda world: world.make_launch(ADMIN, user="{}"),
+    lambda world: world.make_launch(ADMIN, user="x"),
+    lambda world: world.make_launch(ADMIN, user='{"id":true}'),
+    lambda world: world.make_launch(ADMIN, user='{"id":"1"}'),
+    lambda world: world.make_launch(ADMIN, user='{"id":-5}'),
+])
+async def test_wrong_data_inside_telegram(world, change):
+    launch = change(world)
+    if isinstance(launch, str) and launch.startswith("query_id"):
+        assert launch != world.make_launch(ADMIN)
+    assert await world.browser().refused(
+        "POST", "telegram", {"launch": launch}
+    ) == (401, "wrong_launch")
+    assert await world.sql("SELECT * FROM sessions") == []
+
+
+async def test_only_our_page_signs_in_inside_telegram(world):
+    launch = world.make_launch(ADMIN)
+    for headers in ({"origin": "https://evil.example"}, {"origin": "null"}):
+        assert await sign_in_inside(
+            world, ADMIN, 403, launch, **headers
+        ) == "wrong_origin"
+    assert await sign_in_inside(world, ADMIN, 413, "x" * 5000) == "too_big"
+    world.web.limits["VISIT"] = world.web.attempts["VISIT", "1.2.3.4"] + 1
+    await sign_in_inside(world, ADMIN)
+    assert await sign_in_inside(world, ADMIN, 429) == "too_often"
+    # Another address does not help the same person
+    world.web.limits = {"FRESH": 1}
+    assert await sign_in_inside(world, OTHER)
+    assert await sign_in_inside(world, OTHER, 429) == "too_often"
+
+
+async def test_old_data_does_not_make_a_new_sign_in(world):
+    launch = world.make_launch(ADMIN, auth_date=str(NOW - 590))
+    for _ in range(2):
+        session = await sign_in_inside(world, ADMIN, launch=launch)
+    header = {"authorization": f"Bearer {session}"}
+    browser = world.browser()
+    me = await browser.call("GET", "me", **header)
+    assert me["can_change_bots"] is True
+    await world.sql("UPDATE sessions SET created_at = created_at - 11")
+    me = await browser.call("GET", "me", **header)
+    assert me["can_change_bots"] is False
+    # Data from a clock that is a bit ahead is not "fresh" for longer
+    session = await sign_in_inside(
+        world, ADMIN, launch=world.make_launch(ADMIN, auth_date=str(NOW + 25))
+    )
+    [row] = await world.sql("SELECT max(created_at) AS last FROM sessions")
+    assert row["last"] <= int(datetime.now(UTC).timestamp())
+
+
+async def test_the_page_inside_telegram_does_not_use_the_cookie(world):
+    browser = await world.sign_in(OTHER)
+    for value in ("", "Bearer", "Bearer ", "Bearer x", "x"):
+        answer = await browser.call(
+            "GET", "me", status=401, authorization=value
+        )
+        assert answer == {"error": "signed_out"}, value
+    session = await sign_in_inside(world, ADMIN)
+    header = {"authorization": f"Bearer {session}"}
+    assert (await browser.call("GET", "me", **header))["id"] == ADMIN.id
+    await browser.call("DELETE", "session", **header)
+    assert (await browser.get("me"))["id"] == OTHER.id
+
+
+async def test_menu_button_and_the_clock(world):
+    await world.connect(OWNER)
+    # A bot of another person keeps its own button
+    assert not world.telegram.of("SetChatMenuButton")
+    starts = world.web.timer_starts
+    world.telegram.errors["SetChatMenuButton"] = TelegramBadRequest
+    response = await world.browser().ask("GET", "/connect")
+    assert response.status == 200
+    [method] = world.telegram.of("SetChatMenuButton", MAIN)
+    assert method.chat_id is None
+    assert method.menu_button.text == "Dashboard"
+    assert method.menu_button.web_app.url == ADDRESS
+    assert world.web.timer_starts == starts + 1
+    # Telegram does not answer now, then the clock connects the bot later
+    world.telegram.errors["SetWebhook"] = TelegramBadRequest
+    response = await world.browser().ask("GET", "/connect")
+    assert response.status == 502
+    assert world.web.timer_starts == starts + 2
+    starts += 1
+    del world.telegram.errors["SetWebhook"]
+    world.web.is_timer_broken = True
+    response = await world.browser().ask("GET", "/connect")
+    assert response.status == 502 and "timer" in response.body
+    world.web.is_timer_broken = False
+    owner = await world.sign_in(ADMIN)
+    await owner.get("overview")
+    assert world.web.timer_starts == starts + 2
 
 
 async def test_another_site_can_not_send_changes(world):

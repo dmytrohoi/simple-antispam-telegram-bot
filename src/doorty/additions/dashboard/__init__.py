@@ -11,7 +11,7 @@ import time
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from aiogram.types import InlineKeyboardButton
+from aiogram.types import InlineKeyboardButton, MenuButtonWebApp, WebAppInfo
 from loguru import logger
 
 from doorty.additions import Addition
@@ -43,6 +43,8 @@ if TYPE_CHECKING:
 # for every visitor
 PUBLIC_TIME = 5 * 60  # seconds
 BUTTON = {"en": "Open dashboard", "uk": "Відкрити панель"}
+# Telegram has only one text for all languages, the pages are in English too
+MENU_BUTTON = "Dashboard"
 
 
 class Dashboard(Addition):
@@ -63,6 +65,10 @@ class Dashboard(Addition):
     ) -> list[list[InlineKeyboardButton]]:
         text = BUTTON.get(language, BUTTON["en"])
         return [[InlineKeyboardButton(text=text, url=self.get_address(house))]]
+
+    def get_menu_button(self, house: "House") -> MenuButtonWebApp:
+        address = WebAppInfo(url=self.get_address(house))
+        return MenuButtonWebApp(text=MENU_BUTTON, web_app=address)
 
     async def on_event(self, door: "Door", event: "GroupEvent"):
         await handle_event(door, event)

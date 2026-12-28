@@ -5,7 +5,7 @@ Every group has its own Durable Object, so its updates and timers are in one
 place. Usual messages do not get there, only commands do.
 """
 
-__all__ = ("Default", "GroupGuard")
+__all__ = ("Clock", "Default", "GroupGuard")
 
 import sys
 import time
@@ -22,6 +22,7 @@ from doorty.modules.bot.remove_silent import remove_silent
 from doorty.utils.telegram_errors import TEMPORARY_ERRORS
 from doorty.web import Request, Response, answer
 
+from . import clock
 from .house import get_house
 from .newcomers import RETRY_AFTER, DurableNewcomers
 
@@ -105,6 +106,32 @@ class GroupGuard(DurableObject):
         await self.newcomers.set_alarm()
 
 
+class Clock(DurableObject):
+    """
+    Wakes additions every 10 minutes, there is only one for all bots.
+
+    The timers of Cloudflare are only 5 for a whole account on the free plan.
+    """
+
+    async def start(self):
+        await clock.start(self.ctx.storage)
+
+    async def alarm(self, *args):
+        await clock.tick(self.ctx.storage, wake_additions)
+
+
+async def wake_additions():
+    """
+    Let additions do what they do every 10 minutes.
+    """
+    house = get_house()
+    for addition in house.additions:
+        try:
+            await addition.on_timer(house)
+        except Exception as e:
+            logger.error(f"{type(addition).__name__} failed: {e}")
+
+
 class Default(WorkerEntrypoint):
     """Everything that comes to the address of the Worker."""
 
@@ -138,11 +165,6 @@ class Default(WorkerEntrypoint):
 
     async def scheduled(self, controller, env, ctx):
         """
-        Called by the timer of Cloudflare, only if there are additions.
+        Called by a timer of Cloudflare. The configs have none, tests use it.
         """
-        house = get_house()
-        for addition in house.additions:
-            try:
-                await addition.on_timer(house)
-            except Exception as e:
-                logger.error(f"{type(addition).__name__} failed: {e}")
+        await wake_additions()

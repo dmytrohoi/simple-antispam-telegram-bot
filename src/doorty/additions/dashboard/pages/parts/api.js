@@ -6,12 +6,24 @@ export class ApiError extends Error {
   }
 }
 
+// Only for a page inside Telegram, an empty one means that it is signed out
+let session = null;
+
+/** Sign in with the data of Telegram. From now on the cookie is not used. */
+export async function signInWith(launch) {
+  session = '';
+  ({ session } = await call('POST', 'telegram', { launch }));
+}
+
 export async function call(method, path, body) {
   let response;
   try {
     response = await fetch(`/api/${path}`, {
       method,
-      headers: body ? { 'Content-Type': 'application/json' } : {},
+      headers: {
+        ...(body && { 'Content-Type': 'application/json' }),
+        ...(session !== null && { Authorization: `Bearer ${session}` }),
+      },
       body: body && JSON.stringify(body),
       signal: AbortSignal.timeout(30_000),
     });

@@ -40,6 +40,9 @@ class WorkerWeb(Web):
         guard = self.env.GUARD.getByName(f"{bot_id}:{chat_id}")
         await guard.handle(bot_id, update)
 
+    async def start_timer(self):
+        await self.env.CLOCK.getByName("clock").start()
+
     async def is_too_often(self, limit: str, key: str) -> bool:
         binding = getattr(self.env, self.LIMITS[limit])
         return not (await binding.limit({"key": key}))["success"]

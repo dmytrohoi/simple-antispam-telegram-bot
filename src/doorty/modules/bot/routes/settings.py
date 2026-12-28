@@ -242,6 +242,16 @@ async def trial_button_handler(
         logger.error(f"The door that is tried does not open: {e}")
 
 
+async def stop_waiting(event: "CallbackQuery"):
+    """
+    Answer a press. It can be too late for that, but the message still changes.
+    """
+    try:
+        await event.answer()
+    except Exception as e:
+        logger.warning(f"The press is not answered: {e}")
+
+
 @router.callback_query(SettingsCallback.filter())
 async def settings_button_handler(
     event: "CallbackQuery",
@@ -266,7 +276,7 @@ async def settings_button_handler(
         return
 
     if callback_data.name == "close":
-        await event.answer()
+        await stop_waiting(event)
         await bot.delete_message(chat.id, event.message.message_id)
         return
 
@@ -282,7 +292,7 @@ async def settings_button_handler(
         await door.groups.change(chat.id, changes)
         logger.info(f"Settings changed in chat {chat.id}: {callback_data}")
 
-    await event.answer()
+    await stop_waiting(event)
     new_group = await door.groups.get(chat.id)
     if callback_data.name != "open" and new_group == group:
         # Telegram refuses to edit a message without changes

@@ -60,7 +60,7 @@ export function tokenForm(page, action, onConnected) {
   },
   h('label', { for: 'token' }, 'Token from @BotFather'),
   input,
-  h('p', { class: 'note', id: 'tokenNote' }, 'We keep it encrypted and never show it again. You can revoke it in @BotFather at any time.'),
+  h('p', { class: 'note', id: 'tokenNote' }, `The bot will belong to your account${page.me.name ? `, ${page.me.name}` : ''} (Telegram ID ${page.me.id}). We keep it encrypted and never show it again. You can revoke it in @BotFather at any time.`),
   button, status);
   place.append(form);
   return place;

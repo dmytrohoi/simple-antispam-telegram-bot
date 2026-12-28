@@ -20,8 +20,14 @@
     // Tables of additions are in their own folders
     "migrations_pattern": "src/doorty/migrations/{*,dashboard/*,multi_bots/*}.sql"
   }],
-  "durable_objects": { "bindings": [{ "name": "GUARD", "class_name": "GroupGuard" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GroupGuard"] }],
+  "durable_objects": { "bindings": [
+    { "name": "GUARD", "class_name": "GroupGuard" },
+    { "name": "CLOCK", "class_name": "Clock" }
+  ] },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["GroupGuard"] },
+    { "tag": "v2", "new_sqlite_classes": ["Clock"] }
+  ],
   "ratelimits": [
     // Pages that everybody can open, by the IP address
     { "name": "VISIT_LIMIT", "namespace_id": "4301", "simple": { "limit": 20, "period": 60 } },
@@ -30,7 +36,9 @@
     // Connecting bots and blocking, by the person
     { "name": "FRESH_LIMIT", "namespace_id": "4303", "simple": { "limit": 5, "period": 60 } }
   ],
-  "triggers": { "crons": ["*/10 * * * *"] },
+  // No timers of Cloudflare: the free plan has only 5 for a whole account. The
+  // Durable Object "Clock" wakes itself every 10 minutes, /connect starts it
+  "triggers": { "crons": [] },
   // Keep them like this: addresses of requests to Telegram have bot tokens, and
   // the address after a sign-in has a one-time code
   "observability": {
