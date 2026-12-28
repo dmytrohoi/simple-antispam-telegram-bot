@@ -2,14 +2,13 @@ __all__ = ("router",)
 
 from typing import TYPE_CHECKING
 
-from loguru import logger
-
 from aiogram import Bot, Router
+from aiogram.filters import IS_MEMBER, IS_NOT_MEMBER
+from aiogram.filters.chat_member_updated import ChatMemberUpdatedFilter
 from aiogram.types import (
     ChatMemberUpdated,
 )
-from aiogram.filters.chat_member_updated import ChatMemberUpdatedFilter
-from aiogram.filters import IS_MEMBER, IS_NOT_MEMBER
+from loguru import logger
 
 if TYPE_CHECKING:
     from doorty.door import Door

@@ -1,0 +1,10 @@
+{
+  // The website https://do.orty.md, the files are in the folder "website":
+  // npx wrangler@4 deploy --config hosting/site.jsonc
+  "name": "doorty-site",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "do.orty.md", "custom_domain": true }],
+  "assets": { "directory": "../website" }
+}

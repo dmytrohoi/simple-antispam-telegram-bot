@@ -244,7 +244,8 @@ async def send_test(house: "House", session: "Session") -> Response:
         ))
     except TEMPORARY_ERRORS:
         raise
-    except Exception:
+    except Exception as e:
+        logger.warning(f"The test is not sent: {type(e).__name__}")
         raise ApiError(409, "press_start") from None
     return Response.json({})
 

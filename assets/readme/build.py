@@ -42,7 +42,7 @@ STEPS = ["#7a4fd0", "#6c44c2", "#5a36a8", "#4d2d94", "#40257d", "#2f1a5e"]
 def load_art() -> dict:
     """Run the drawing code of the site and take what it draws."""
     page = (ROOT / "website/index.html").read_text()
-    people = re.search(r"const legs=.*?(?=\nif\(window\.SITE_CONFIG)", page, re.S)
+    people = re.search(r"const legs=.*?(?=\nif\(window\.SITE_CONFIG)", page, re.DOTALL)
     plant = re.search(r"const plant=.*", page)
     code = f"""const D='{INK}';{people[0]}\n{plant[0]}
     console.log(JSON.stringify({{
@@ -78,12 +78,12 @@ def letters(text, x, y, size, fill, font=TITLE, anchor="start", spacing=0.0):
     scale, at, path = size / font.face.upem, 0, []
     for info, position in zip(buffer.glyph_infos, buffer.glyph_positions):
         funcs = hb.DrawFuncs()
-        point = lambda px, py, at=at: f"{(px + at) * scale:.1f} {-py * scale:.1f}"  # noqa: E731
-        funcs.set_move_to_func(lambda a, b, d: d.append(f"M{point(a, b)}"))
-        funcs.set_line_to_func(lambda a, b, d: d.append(f"L{point(a, b)}"))
-        funcs.set_quadratic_to_func(lambda a, b, c, e, d: d.append(f"Q{point(a, b)} {point(c, e)}"))
+        point = lambda px, py, at=at: f"{(px + at) * scale:.1f} {-py * scale:.1f}"
+        funcs.set_move_to_func(lambda a, b, d, point=point: d.append(f"M{point(a, b)}"))
+        funcs.set_line_to_func(lambda a, b, d, point=point: d.append(f"L{point(a, b)}"))
+        funcs.set_quadratic_to_func(lambda a, b, c, e, d, point=point: d.append(f"Q{point(a, b)} {point(c, e)}"))
         funcs.set_cubic_to_func(
-            lambda a, b, c, e, f, g, d: d.append(f"C{point(a, b)} {point(c, e)} {point(f, g)}"))
+            lambda a, b, c, e, f, g, d, point=point: d.append(f"C{point(a, b)} {point(c, e)} {point(f, g)}"))
         funcs.set_close_path_func(lambda d: d.append("Z"))
         font.draw_glyph(info.codepoint, funcs, path)
         at += position.x_advance + spacing * font.face.upem
@@ -104,7 +104,7 @@ def robot(name, sign):
 
 
 def logo(x, y, size):
-    icon = re.search(r"<svg[^>]*>(.*)</svg>", (ROOT / "website/favicon.svg").read_text(), re.S)[1]
+    icon = re.search(r"<svg[^>]*>(.*)</svg>", (ROOT / "website/favicon.svg").read_text(), re.DOTALL)[1]
     return (f'<svg x="{x}" y="{y}" width="{size}" height="{size}" viewBox="0 0 64 64">'
             f'<clipPath id="logo"><rect width="64" height="64" rx="16"/></clipPath>'
             f'<g clip-path="url(#logo)">{icon}</g></svg>')

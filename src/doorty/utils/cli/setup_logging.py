@@ -3,10 +3,10 @@ __all__ = ("setup_logging",)
 import json
 import sys
 from logging import (
+    WARNING,
     Formatter,
     Handler,
     LogRecord,
-    WARNING,
     basicConfig,
     getLogger,
 )
@@ -14,6 +14,7 @@ from logging import (
     handlers as logging_handlers,
 )
 from pathlib import Path
+from typing import ClassVar
 
 from loguru import logger
 
@@ -42,7 +43,7 @@ class InterceptHandler(Handler):
 
 class JsonFormatter(Formatter):
     """Custom JSON formatter for logging."""
-    fmt_dict = {
+    fmt_dict: ClassVar = {
         "timestamp": "asctime",
         "level": "levelname",
         "logger": "name",

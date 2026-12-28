@@ -4,10 +4,9 @@ import time
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from loguru import logger
-
 from aiogram import F, Router
 from aiogram.types import ChatPermissions, InaccessibleMessage, Message
+from loguru import logger
 
 from doorty.utils.limits import get_limit_end, is_same_limit
 

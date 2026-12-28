@@ -6,10 +6,10 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from loguru import logger
-
 from aiogram import Bot, Router
 from aiogram.exceptions import TelegramRetryAfter
+from aiogram.filters import IS_MEMBER, IS_NOT_MEMBER
+from aiogram.filters.chat_member_updated import ChatMemberUpdatedFilter
 from aiogram.types import (
     ChatMemberUpdated,
     ChatPermissions,
@@ -18,8 +18,7 @@ from aiogram.types import (
     Message,
 )
 from aiogram.utils.chat_member import ADMINS
-from aiogram.filters.chat_member_updated import ChatMemberUpdatedFilter
-from aiogram.filters import IS_MEMBER, IS_NOT_MEMBER
+from loguru import logger
 
 from doorty.modules.newcomers import Newcomer
 from doorty.utils.limits import get_limit_end

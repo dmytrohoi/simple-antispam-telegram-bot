@@ -2,7 +2,7 @@ __all__ = ("EVERYONE", "OLD_PREFIX", "PREFIX", "Settings")
 
 from typing import Annotated, Literal
 
-from pydantic import field_validator, Field
+from pydantic import Field, field_validator
 from pydantic_settings import (
     BaseSettings,
     DotEnvSettingsSource,
@@ -16,7 +16,6 @@ from .models.groups import GroupsConfig
 from .models.scheduler import SchedulerConfig
 from .models.telegram import TelegramConfig
 from .models.templates import TemplatesSettings
-
 
 PREFIX = "doorty_"
 # The project had another name before, its settings still work

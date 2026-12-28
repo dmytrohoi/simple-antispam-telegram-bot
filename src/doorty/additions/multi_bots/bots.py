@@ -150,7 +150,8 @@ async def connect_bot(
         webhook = await bot.get_webhook_info()
     except TEMPORARY_ERRORS:
         raise
-    except Exception:
+    except Exception as e:
+        logger.warning(f"The token is not accepted: {type(e).__name__}")
         raise ApiError(400, "bad_token") from None
 
     blocks = await house.database.run(

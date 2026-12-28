@@ -1,0 +1,11 @@
+{
+  // The old address of the website sends people to the new one:
+  // npx wrangler@4 deploy --config hosting/redirect.jsonc
+  "name": "doorty-redirect",
+  "main": "redirect.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  // The DNS record of antispam.hoid.dev must be proxied, or the route does not run
+  "routes": [{ "pattern": "antispam.hoid.dev/*", "zone_name": "hoid.dev" }]
+}

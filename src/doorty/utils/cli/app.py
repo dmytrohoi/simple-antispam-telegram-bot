@@ -2,8 +2,8 @@ __all__ = ("click_app",)
 
 import asyncio
 from functools import wraps
-from click import ClickException, Group, echo, option
 
+from click import ClickException, Group, echo, option
 
 click_app = Group(
     name="doorty",

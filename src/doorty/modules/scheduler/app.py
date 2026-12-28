@@ -1,22 +1,20 @@
 __all__ = ("SchedulerApp",)
 
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Callable, Optional
+from typing import TYPE_CHECKING
 
-from loguru import logger
-
+from apscheduler.jobstores.base import BaseJobStore, ConflictingIdError
+from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.date import DateTrigger
 from apscheduler.triggers.interval import IntervalTrigger
-from apscheduler.jobstores.base import ConflictingIdError, BaseJobStore
-from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
-
+from loguru import logger
 from sqlalchemy import create_engine
 
 from .custom_job_executor import AsyncExecutorWithLoggerContext
-
 
 if TYPE_CHECKING:
     from doorty.config.models.scheduler import SchedulerConfig
@@ -85,7 +83,7 @@ class SchedulerApp:
         func: Callable,
         trigger: CronTrigger | IntervalTrigger | DateTrigger,
         job_id: str,
-        kwargs: Optional[dict] = None,
+        kwargs: dict | None = None,
         *,
         replace_existing: bool = True,
     ):

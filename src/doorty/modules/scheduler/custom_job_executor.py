@@ -2,7 +2,6 @@ __all__ = ("AsyncExecutorWithLoggerContext",)
 
 from apscheduler.executors.asyncio import AsyncIOExecutor
 from apscheduler.job import Job
-
 from loguru import logger
 
 
