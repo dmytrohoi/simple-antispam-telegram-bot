@@ -1,0 +1,10 @@
+{
+  "line1": "New members knock first.",
+  "line2": "Press the button, come in.",
+  "line3": "Stay silent…",
+  "button": "I'm not a bot",
+  "name": "Doorty",
+  "tagline": "Antispam bot for Telegram groups",
+  "pace": 1.0,
+  "silent": false
+}
