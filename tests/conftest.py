@@ -33,10 +33,9 @@ from doorty.additions import Addition
 from doorty.bot import doorty
 from doorty.cloudflare.database import D1Database
 from doorty.cloudflare.newcomers import DurableNewcomers
-from doorty.door import Door
+from doorty.house import House
 from doorty.modules.bot.remove_silent import remove_silent
 from doorty.modules.bot.routes import member_join
-from doorty.modules.groups import Groups
 from doorty.server.app import Server
 from doorty.server.database import MIGRATIONS
 
@@ -151,6 +150,16 @@ class FakeD1:
     def prepare(self, sql):
         return FakeStatement(self.connection, sql)
 
+    async def batch(self, statements):
+        self.connection.execute("BEGIN")
+        try:
+            results = [await x.all() for x in statements]
+        except BaseException:
+            self.connection.execute("ROLLBACK")
+            raise
+        self.connection.execute("COMMIT")
+        return results
+
 
 class FakeStatement:
     def __init__(self, connection, sql, values=()):
@@ -201,6 +210,38 @@ class Listener(Addition):
     @property
     def names(self):
         return [x.name for x in self.events]
+
+
+class OwnSession(FakeTelegram):
+    """Every bot has its own session, but Telegram is the same."""
+
+    def __init__(self, telegram):
+        super().__init__()
+        self.make_request = lambda *args, **kwargs: telegram.make_request(
+            *args, **kwargs
+        )
+
+
+class FakeHouse(House):
+    """The house of Cloudflare with a fake Telegram."""
+
+    def __init__(self, telegram, **kwargs):
+        d1 = FakeD1()
+        # Additions have their own folders, see public.jsonc
+        folder = "**" if kwargs.get("web") else "."
+        for file in sorted(MIGRATIONS.glob(f"{folder}/*.sql")):
+            d1.connection.executescript(file.read_text())
+        self.telegram = telegram
+        super().__init__(
+            Settings(), D1Database(d1), doorty.additions, **kwargs
+        )
+
+    def make_bot(self, token):
+        return Bot(
+            token,
+            session=OwnSession(self.telegram),
+            default=DefaultBotProperties(parse_mode="HTML"),
+        )
 
 
 class Env:
@@ -320,22 +361,8 @@ async def open_server(folder, telegram):
 @asynccontextmanager
 async def open_cloudflare(folder, telegram):
     """The door of Cloudflare, for the real one see test_whole_bot.py."""
-    settings = Settings()
-    d1 = FakeD1()
-    for file in sorted(MIGRATIONS.glob("*.sql")):
-        d1.connection.executescript(file.read_text())
-    bot = Bot(
-        settings.telegram.token.get_secret_value(),
-        session=telegram,
-        default=DefaultBotProperties(parse_mode="HTML"),
-    )
-    yield Door(
-        bot=bot,
-        settings=settings,
-        groups=Groups(D1Database(d1), bot.id, settings),
-        newcomers=DurableNewcomers(FakeStorage()),
-        additions=doorty.additions,
-    )
+    house = FakeHouse(telegram)
+    yield replace(house.main, newcomers=DurableNewcomers(FakeStorage()))
 
 
 @pytest.fixture(params=[open_server, open_cloudflare])
@@ -343,3 +370,24 @@ async def env(request, tmp_path, monkeypatch, telegram, listener):
     monkeypatch.setattr(member_join, "SEND_RETRY_DELAY", 0)
     async with request.param(tmp_path, telegram) as door:
         yield Env(telegram, door, listener)
+
+
+@pytest.fixture
+async def world(monkeypatch):
+    """The public bot, see public.py."""
+    from doorty.additions.dashboard import Dashboard, stats
+    from doorty.additions.multi_bots import MultiBots
+
+    from .public import SETTINGS, World
+
+    for name, value in SETTINGS.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(member_join, "SEND_RETRY_DELAY", 0)
+    # Requests are counted only by chance
+    monkeypatch.setattr(stats.random, "random", lambda: 1)
+    stats.saved_at.clear()
+    doorty.use(Dashboard(), MultiBots())
+    try:
+        yield await World().start()
+    finally:
+        doorty.additions.clear()

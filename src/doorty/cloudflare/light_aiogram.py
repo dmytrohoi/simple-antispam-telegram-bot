@@ -6,6 +6,8 @@ takes 85 MB. A Worker has only 128 MB, so Cloudflare does not accept it. With
 this module pydantic prepares a type when it is used for the first time.
 """
 
+__all__ = ("prepare",)
+
 import inspect
 import re
 import sys
@@ -67,7 +69,16 @@ USED_METHODS = (
     methods.SetWebhook,
     methods.UnbanChatMember,
 )
-for model in (*USED_TYPES, *USED_METHODS):
-    model.model_rebuild()
-for method in USED_METHODS:
-    Response[method.__returning__].model_rebuild()
+
+
+def prepare(*used: type[BaseModel]):
+    """
+    Prepare types and methods before the first update.
+    """
+    for model in used:
+        model.model_rebuild()
+        if issubclass(model, methods.TelegramMethod):
+            Response[model.__returning__].model_rebuild()
+
+
+prepare(*USED_TYPES, *USED_METHODS)

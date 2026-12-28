@@ -70,7 +70,8 @@ async def member_left_handler(
         group = await door.groups.get(chat_id)
         try:
             await bot.edit_message_text(
-                text=group.texts.user_left_text.format(
+                text=group.texts.fill(
+                    "user_left_text",
                     user=event.old_chat_member.user.mention_html(),
                 ),
                 chat_id=chat_id,

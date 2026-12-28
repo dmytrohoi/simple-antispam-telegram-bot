@@ -156,7 +156,8 @@ async def confirm_btn_click_handler(
     if access_time is not None:
         access_dt = datetime.fromtimestamp(access_time, UTC)
         additional_text = (
-            group.texts.additional_text_for_permissions.format(
+            group.texts.fill(
+                "additional_text_for_permissions",
                 access_dt=access_dt.strftime("%H:%M:%S"),
             )
         )
@@ -166,7 +167,8 @@ async def confirm_btn_click_handler(
             chat_id=chat_id,
             message_id=event.message.message_id,
             reply_markup=None,
-            text=group.texts.confirmed_member_text.format(
+            text=group.texts.fill(
+                "confirmed_member_text",
                 user=event.from_user.mention_html(),
             ) + additional_text,
         )

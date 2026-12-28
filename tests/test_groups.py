@@ -3,11 +3,12 @@ import re
 
 import pytest
 from aiogram import types as t
-from aiogram.exceptions import TelegramServerError
+from aiogram.exceptions import TelegramBadRequest, TelegramServerError
 from pydantic import ValidationError
 
 from doorty.config import Settings
 from doorty.config.models.telegram import TelegramConfig
+from doorty.modules.bot.setup import set_up
 from doorty.modules.groups import GroupSettingsUpdate
 
 from .conftest import (
@@ -95,8 +96,8 @@ async def test_who_can_add_the_bot(env, monkeypatch, value, allowed):
         await env.write(
             "/start", chat=t.Chat(id=user.id, type="private"), user=user
         )
-        keyboard = env.telegram.last("SendMessage").reply_markup
-        assert (keyboard is not None) is is_added
+        buttons = get_buttons(env.telegram.last("SendMessage"))
+        assert ("Add to my group" in buttons) is is_added
     assert not env.door.can_add(None) or value in ("*", "1,*")
 
 
@@ -255,18 +256,145 @@ async def test_settings_in_a_group_that_is_not_saved(env):
     assert await env.groups.is_known(CHAT.id)
 
 
-async def test_private_start(env):
-    chat = t.Chat(id=ADMIN.id, type="private")
-    await env.write("/start", chat=chat, user=UKRAINIAN)
+PRIVATE = t.Chat(id=ADMIN.id, type="private")
+
+
+def get_buttons(message):
+    """Texts of the buttons under a message."""
+    rows = message.reply_markup.inline_keyboard if message.reply_markup else []
+    return [button.text for row in rows for button in row]
+
+
+@pytest.mark.parametrize(
+    ("language", "texts", "buttons", "done"),
+    [
+        (
+            "uk",
+            ("Стук-стук", "Вітаємо, <a", "&lt;b&gt;</a>!"),
+            ["Я не бот", "Додати до групи"],
+            ("Двері відчинено", "мовчить 5 хв", "/settings"),
+        ),
+        (
+            "de",
+            ("Knock, knock", "Welcome, <a", "&lt;b&gt;</a>!"),
+            ["I'm not a bot", "Add to my group"],
+            ("The door is open", "for 5 min", "/settings"),
+        ),
+    ],
+)
+async def test_everybody_can_try_the_door(env, language, texts, buttons, done):
+    user = ADMIN.model_copy(
+        update={"first_name": "<b>", "language_code": language}
+    )
+    await env.write("/start", chat=PRIVATE, user=user)
     message = env.telegram.last("SendMessage")
-    assert "Вітаю" in message.text
-    url = message.reply_markup.inline_keyboard[0][0].url
-    assert url == (
+    assert all(x in message.text for x in texts), message.text
+    assert get_buttons(message) == buttons
+    trial, add = message.reply_markup.inline_keyboard
+    assert add[0].url == (
         "https://t.me/test_bot?startgroup&admin=restrict_members"
     )
+    assert env.events.names == ["started"]
+
+    await env.click(trial[0].callback_data, user, PRIVATE)
+    assert sorted(set(env.telegram.names) - {"GetMe"}) == [
+        "AnswerCallbackQuery", "EditMessageText"
+    ]
+    message = env.telegram.last("EditMessageText")
+    assert all(x in message.text for x in done), message.text
+    assert get_buttons(message) == buttons[1:]
+    assert env.events.names == []
+
+
+async def test_door_without_the_right_to_add(env):
     env.settings.administrators = [42]
-    await env.write("/start", chat=chat)
-    assert env.telegram.last("SendMessage").reply_markup is None
+    await env.write("/start", chat=PRIVATE)
+    assert get_buttons(env.telegram.last("SendMessage")) == ["I'm not a bot"]
+    await env.click("trial", ADMIN, PRIVATE)
+    message = env.telegram.last("EditMessageText")
+    assert message.reply_markup is None
+    assert "The door is open" in message.text
+    assert "Add me" not in message.text
+
+
+@pytest.mark.parametrize(
+    ("chat", "button"),
+    # The button is pressed twice, or it was never there
+    [(PRIVATE, "other"), (CHAT, "other"), (CHAT, "trial")],
+)
+async def test_forged_trial_changes_nothing(env, chat, button):
+    await env.click("trial", USER, chat, button=button)
+    assert env.telegram.names == ["AnswerCallbackQuery"]
+
+
+async def test_own_welcome_with_words_around_it_in_ukrainian(env):
+    texts = env.settings.text_templates
+    texts.welcome_message_text = "Привіт, {user}!"
+    texts.confirm_button_text = "Я сусід"
+    user = ADMIN.model_copy(update={"language_code": "uk"})
+    await env.write("/start", chat=PRIVATE, user=user)
+    message = env.telegram.last("SendMessage")
+    assert message.text.startswith("Стук-стук")
+    assert "Привіт, <a" in message.text
+    assert get_buttons(message) == ["Я сусід", "Додати до групи"]
+
+    texts.private_start_text = "Пишіть мені."
+    await env.click("trial", user, PRIVATE)
+    text = env.telegram.last("EditMessageText").text
+    assert "Двері відчинено" in text
+    assert text.endswith("Пишіть мені.")
+
+    # Wrong words are replaced in the same language
+    texts.trial_done_text = "{when}"
+    await env.click("trial", user, PRIVATE)
+    assert "Двері відчинено" in env.telegram.last("EditMessageText").text
+
+    # The language of the settings is for everybody, groups have its texts
+    for language, words in (
+        ("en", ("Knock, knock", "Привіт, <a")),
+        ("uk", ("Стук-стук", "Вітаємо, <a")),
+    ):
+        env.settings.default_settings.language = language
+        await env.write("/start", chat=PRIVATE, user=user)
+        text = env.telegram.last("SendMessage").text
+        assert all(x in text for x in words), text
+
+
+@pytest.mark.parametrize(
+    "text", ["Hi {name}", "Hi {user[name]}", "Hi {user.name}", "Hi {", "{0}"]
+)
+async def test_wrong_words_in_own_texts_stop_nothing(env, text):
+    env.settings.text_templates.welcome_message_text = text
+    env.settings.text_templates.trial_done_text = "Wait {0}"
+    await env.write("/start", chat=PRIVATE)
+    assert "Welcome, <a" in env.telegram.last("SendMessage").text
+    await env.click("trial", ADMIN, PRIVATE)
+    assert "for 5 min" in env.telegram.last("EditMessageText").text
+
+    # A group shows the same, or everybody would be removed
+    await env.change_member(left(), member())
+    message = env.telegram.last("SendMessage")
+    assert "Welcome, <a" in message.text
+    assert get_buttons(message) == ["I'm not a bot"]
+
+
+async def test_trial_with_a_message_that_is_too_old(env):
+    await env.feed(callback_query=t.CallbackQuery(
+        id="1",
+        from_user=ADMIN,
+        chat_instance="x",
+        data="trial",
+        message=t.InaccessibleMessage(chat=PRIVATE, message_id=5, date=0),
+    ))
+    assert env.telegram.names == ["AnswerCallbackQuery"]
+
+
+async def test_trial_survives_errors_of_telegram(env):
+    env.telegram.errors["AnswerCallbackQuery"] = TelegramBadRequest
+    await env.click("trial", ADMIN, PRIVATE)
+    assert "EditMessageText" in env.telegram.names
+    env.telegram.errors["EditMessageText"] = TelegramServerError
+    await env.click("trial", ADMIN, PRIVATE)
 
 
 async def test_ordinary_messages_are_ignored(env):
@@ -285,6 +413,20 @@ async def test_broken_addition_does_not_stop_the_bot(env, monkeypatch):
     assert await env.waiting()
 
 
+def test_empty_welcome_and_button_are_not_used(monkeypatch):
+    for name in (
+        "welcome_message_text",
+        "confirm_button_text",
+        "additional_text_for_permissions",
+    ):
+        monkeypatch.setenv(f"doorty_text_templates__{name}", " ")
+    texts = Settings().text_templates
+    assert texts.welcome_message_text.startswith("Welcome, {user}")
+    assert texts.confirm_button_text == "I'm not a bot"
+    # A message can be without this one
+    assert texts.additional_text_for_permissions == " "
+
+
 def test_ukrainian_texts_are_complete():
     from doorty.config.models.templates_uk import UKRAINIAN_TEMPLATES as uk
 
@@ -301,11 +443,11 @@ def test_ukrainian_texts_are_complete():
 
 
 @pytest.mark.parametrize("address", ["https://a.example", "https://a.example/"])
-def test_slash_at_the_end_of_the_address_is_ignored(address):
-    config = TelegramConfig(
-        token="1:a", webhook_secret_token="secret", webhook_base_url=address
-    )
-    assert config.webhook_url == "https://a.example/doorty/webhook"
+async def test_slash_at_the_end_of_the_address_is_ignored(env, address):
+    await set_up(env.door, address)
+    webhook = env.telegram.last("SetWebhook")
+    assert webhook.url == "https://a.example/doorty/webhook"
+    assert webhook.secret_token == "tests-only"
 
 
 def test_secret_is_made_from_the_token():

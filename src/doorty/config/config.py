@@ -72,7 +72,11 @@ class Settings(BaseSettings):
             env_settings,
             dotenv_settings,
             EnvSettingsSource(settings_cls, env_prefix=OLD_PREFIX),
-            DotEnvSettingsSource(settings_cls, env_prefix=OLD_PREFIX),
+            DotEnvSettingsSource(
+                settings_cls,
+                env_file=dotenv_settings.env_file,
+                env_prefix=OLD_PREFIX,
+            ),
             file_secret_settings,
         )
 

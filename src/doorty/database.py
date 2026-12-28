@@ -16,3 +16,11 @@ class Database(ABC):
             values: The values.
 
         """
+
+    async def batch(self, *statements: tuple) -> list[list[dict]]:
+        """
+        Run several statements: ("SELECT ?", 1), ("DELETE FROM x",).
+
+        A platform can do it faster and in one transaction.
+        """
+        return [await self.run(*x) for x in statements]

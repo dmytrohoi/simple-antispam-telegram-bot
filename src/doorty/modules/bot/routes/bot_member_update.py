@@ -55,7 +55,8 @@ async def bot_member_handler(
         )
         try:
             await event.answer(
-                text=settings.text_templates.invited_not_by_admin_text.format(
+                text=settings.text_templates.fill(
+                    "invited_not_by_admin_text",
                     user=event.from_user.mention_html(),
                 ),
             )
@@ -75,7 +76,9 @@ async def bot_member_handler(
     if is_new:
         await groups.choose_language(chat_id, event.from_user.language_code)
         if not is_known:
-            await door.tell("group_added", chat_id)
+            await door.tell(
+                "group_added", chat_id, user_id=event.from_user.id
+            )
         logger.info(f"Bot joined the chat with id: {chat_id}")
 
     is_ready = can_ban(event.new_chat_member)
@@ -86,7 +89,8 @@ async def bot_member_handler(
     group = await groups.get(chat_id)
     if is_ready:
         await event.answer(
-            text=group.texts.invited_by_admin_text.format(
+            text=group.texts.fill(
+                "invited_by_admin_text",
                 user=event.from_user.mention_html(),
             ),
             reply_markup=get_settings_button(group),

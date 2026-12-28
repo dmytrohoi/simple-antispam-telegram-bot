@@ -1,0 +1,41 @@
+{
+  // The public bot on Cloudflare: the bot from wrangler.jsonc with the dashboard
+  // and bots of other people, see PUBLIC.md. It has its own Worker and database
+  "name": "doorty-public",
+  "main": "src/public.py",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["python_workers"],
+  // The deploy adds the domain from doorty_dashboard__address. This address stays
+  // too, but sign-in works only on the main one
+  "workers_dev": true,
+  "preview_urls": false,
+  // Cloudflare shows the pages itself, it is free. Only these addresses are for
+  // the bot
+  "assets": {
+    "directory": "./src/doorty/additions/dashboard/pages",
+    "run_worker_first": ["/api/*", "/connect", "/login", "/login/*", "/doorty/webhook", "/doorty/webhook/*"]
+  },
+  "d1_databases": [{
+    "binding": "DB", "database_name": "doorty-public", "migrations_dir": "src/doorty/migrations",
+    // Tables of additions are in their own folders
+    "migrations_pattern": "src/doorty/migrations/{*,dashboard/*,multi_bots/*}.sql"
+  }],
+  "durable_objects": { "bindings": [{ "name": "GUARD", "class_name": "GroupGuard" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GroupGuard"] }],
+  "ratelimits": [
+    // Pages that everybody can open, by the IP address
+    { "name": "VISIT_LIMIT", "namespace_id": "4301", "simple": { "limit": 20, "period": 60 } },
+    // Everything after the sign-in, by the person
+    { "name": "API_LIMIT", "namespace_id": "4302", "simple": { "limit": 120, "period": 60 } },
+    // Connecting bots and blocking, by the person
+    { "name": "FRESH_LIMIT", "namespace_id": "4303", "simple": { "limit": 5, "period": 60 } }
+  ],
+  "triggers": { "crons": ["*/10 * * * *"] },
+  // Keep them like this: addresses of requests to Telegram have bot tokens, and
+  // the address after a sign-in has a one-time code
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "invocation_logs": false },
+    "traces": { "enabled": false }
+  }
+}

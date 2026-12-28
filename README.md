@@ -50,6 +50,8 @@
 
 **Not sure?** Take Cloudflare if you don't have a server. Take the server if your groups are very big. It is the same bot in both places.
 
+**Want a page with statistics, or a bot that other people can use too?** [Doorty for everybody](PUBLIC.md) adds a dashboard with a Telegram sign-in. People add your bot to their groups or connect their own bots. It works only on Cloudflare for now.
+
 > [!IMPORTANT]
 > One bot works only in one place. To move it, stop the old one first. If both run, the old one does not know who pressed the button, and can remove them.
 
@@ -148,8 +150,10 @@ The [site](https://do.orty.md/#control) can write the welcome for you. Keep the 
 
 These texts are used in groups with English. If you write them in another language, leave the groups on English. The full list is in [templates.py](src/doorty/config/models/templates.py).
 
+The bot also shows your welcome and button after `/start` in a private chat, with the last four texts around them. These are ready in English and Ukrainian. If your welcome is in another language, translate them too.
+
 ```dotenv
-doorty_text_templates__welcome_message_text="Welcome {user}!\nPlease click button below ⤵️"
+doorty_text_templates__welcome_message_text="Welcome, {user}!\nPress the button below to show that you're not a bot ⤵️"
 doorty_text_templates__confirm_button_text="I'm not a bot"
 doorty_text_templates__confirmed_member_text="Welcome {user}!\nYou are now a member."
 doorty_text_templates__user_left_text="User {user} has left the group."
@@ -160,6 +164,10 @@ doorty_text_templates__button_click_user_id_mismatch_text="It seems you are not 
 doorty_text_templates__button_click_confirmed_member_text="You have confirmed your membership."
 doorty_text_templates__invited_not_by_admin_text="I can't start to work in this group, because I was invited by someone who is not an administrator. 😢"
 doorty_text_templates__invited_by_admin_text="I will start to work in this group. 😊"
+doorty_text_templates__trial_text="Knock, knock! 🚪\nThis is what a new member of your group sees:"
+doorty_text_templates__trial_done_text="<b>The door is open</b> 🎉\nThat's all your new members have to do. Those who stay silent for {minutes} min are shown out."
+doorty_text_templates__private_start_text="Add me to your group, keep the <b>Ban users</b> right on, then send /settings there."
+doorty_text_templates__add_to_group_button_text="Add to my group"
 ```
 
 </details>
@@ -287,7 +295,7 @@ doorty = Doorty()
 doorty.use(Reports())
 ```
 
-It works on your server and on Cloudflare. All events are in [additions.py](src/doorty/additions.py). An error in an addition never stops the bot.
+It works on your server and on Cloudflare. All events are in [additions](src/doorty/additions/base.py). An error in an addition never stops the bot.
 
 </details>
 

@@ -151,7 +151,8 @@ def bubble(button, pressed="", bar=""):
     return ('<path d="M34 190h192a16 16 0 0 1 16 16v66a16 16 0 0 1-16 16h-82l-14 17v-17H34a16 16 0 0 1-16-16v-66a16 16 0 0 1 16-16z" fill="#fff"/>'
             f'<rect x="32" y="204" width="196" height="7" rx="3.500" fill="#eae2f7"/><rect x="32" y="204" width="196" height="7" rx="3.500" fill="#e2492a"{bar}/>'
             f'<rect x="32" y="224" width="196" height="50" rx="12" fill="{INK}"{pressed}/>'
-            + letters(button, 130, 256, 20, "#fff", TEXT, "middle"))
+            + (letters(button, 130, 256, 20, "#fff", TEXT, "middle") if button else
+               '<path d="M116 249l10 10 19-20" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>'))
 
 
 def picture(name, width, height, body, label, style="", radius=28):
@@ -215,6 +216,18 @@ def draw_moments(theme, t):
            f'<g transform="rotate(14 130 470)">{at(130, 492, robot("Crypto King", "x100!"))}</g>', front=dropped)
 
 
+# ---- above the description of the public bot, without words for all languages
+# Telegram takes only pictures: after a change make description.png from the
+# SVG in a browser, 640x360
+
+def draw_description(t):
+    scene = (house(t["wall"], [("Taras", 430), ("Amina", 512), ("Ivan", 590)]) + pit(t) + bubble("")
+             + at(130, 432, ART["Olena"]) + '<rect x="78" y="436" width="104" height="9" fill="#e2492a"/>')
+    body = (f'<path d="M0 0h640v360H0z" fill="{t["sky"]}"/><circle cx="96" cy="62" r="34" fill="{t["moon"]}"/>'
+            + at(20, -55, scene, .86))
+    picture("../profile/description", 640, 360, body, "A guest waits at the door, friends are inside.", radius=0)
+
+
 # ---- the other readmes
 
 def draw_banner(name, theme, t, lines, body, label):
@@ -274,3 +287,4 @@ for theme, colors in THEMES.items():
     draw_moments(theme, colors)
     draw_others(theme, colors)
 draw_numbers()
+draw_description(THEMES["light"])

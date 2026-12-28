@@ -111,7 +111,8 @@ async def remove_silent(door: "Door", newcomer: "Newcomer"):
         try:
             await bot.send_message(
                 chat_id=chat_id,
-                text=group.texts.kick_user_error_text.format(
+                text=group.texts.fill(
+                    "kick_user_error_text",
                     user=chat_member.user.mention_html(),
                 ),
             )
@@ -129,7 +130,8 @@ async def remove_silent(door: "Door", newcomer: "Newcomer"):
         await bot.edit_message_text(
             chat_id=chat_id,
             message_id=message_id,
-            text=group.texts.kicked_user_text.format(
+            text=group.texts.fill(
+                "kicked_user_text",
                 user=chat_member.user.mention_html(),
             ),
             reply_markup=None,

@@ -33,7 +33,10 @@ def get_settings_button(group: "GroupSettings") -> InlineKeyboardMarkup:
     )
 
 
-def get_settings_message(group: "GroupSettings") -> dict:
+def get_settings_message(
+    group: "GroupSettings",
+    more_buttons: "list[list[InlineKeyboardButton]]",
+) -> dict:
     """
     Create the text and the keyboard of the settings message.
     """
@@ -51,7 +54,8 @@ def get_settings_message(group: "GroupSettings") -> dict:
         )
 
     return {
-        "text": texts.settings_text.format(
+        "text": texts.fill(
+            "settings_text",
             minutes=group.remove_user_after,
             action=actions[group.timeout_action],
         ),
@@ -60,6 +64,7 @@ def get_settings_message(group: "GroupSettings") -> dict:
                 [button("remove_user_after", x, str(x)) for x in MINUTES],
                 *([button("timeout_action", *x)] for x in actions.items()),
                 [button("language", *x) for x in LANGUAGE_NAMES.items()],
+                *more_buttons,
                 [
                     InlineKeyboardButton(
                         text=texts.settings_close_text,

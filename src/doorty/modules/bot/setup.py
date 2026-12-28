@@ -1,4 +1,4 @@
-__all__ = ("set_up",)
+__all__ = ("UPDATES", "set_up")
 
 from typing import TYPE_CHECKING
 
@@ -16,45 +16,50 @@ from aiogram.types import (
 from loguru import logger
 
 if TYPE_CHECKING:
-    from aiogram import Bot
+    from doorty.door import Door
 
-    from doorty.config import Settings
+UPDATES = [
+    "chat_member",
+    "my_chat_member",
+    "callback_query",
+    # Only commands are used, see routes/settings.py
+    "message",
+]
 
 
-async def set_up(bot: "Bot", settings: "Settings", webhook_url: str):
+async def set_up(door: "Door", address: str):
     """
     Tell Telegram where to send updates and how to show the bot.
 
     Args:
-        bot (Bot): The bot instance.
-        settings (Settings): The settings of the bot.
-        webhook_url (str): The address for updates.
+        door (Door): The bot.
+        address (str): The address of the platform, without a path.
 
     """
-    if not settings.administrators:
+    bot, house = door.bot, door.house
+    is_main = door.owner_id is None
+    if is_main and not door.settings.administrators:
         logger.warning(
             "Nobody can add the bot to groups, doorty_administrators is empty"
         )
 
-    telegram = settings.telegram
+    webhook_url = f"{address.rstrip('/')}{house.get_webhook_path(bot.id)}"
     result = await bot.set_webhook(
         url=webhook_url,
-        secret_token=telegram.webhook_secret,
-        allowed_updates=[
-            "chat_member",
-            "my_chat_member",
-            "callback_query",
-            # Only commands are used, see routes/settings.py
-            "message",
-        ],
+        secret_token=house.get_webhook_secret(bot.id),
+        allowed_updates=UPDATES,
     )
     logger.info(f"Webhook set: {result} to {webhook_url}")
 
-    looks = [
-        SetMyShortDescription(
-            short_description=telegram.info.short_description,
-        ),
-        SetMyDescription(description=telegram.info.description),
+    looks = []
+    if is_main and not any(x.has_profile for x in house.additions):
+        # Other people write about their bots themselves
+        info = door.settings.telegram.info
+        looks += [
+            SetMyShortDescription(short_description=info.short_description),
+            SetMyDescription(description=info.description),
+        ]
+    looks += [
         SetMyDefaultAdministratorRights(
             rights=ChatAdministratorRights(
                 # Required permissions

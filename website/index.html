@@ -103,7 +103,8 @@ pre{margin:0;font:14px/1.6 ui-monospace,Menlo,monospace}.tape pre{white-space:pr
 .pick{position:relative;flex:0 1 280px;display:grid;padding:12px 18px;border-radius:14px;box-shadow:inset 0 0 0 3px var(--ink)}.pick b{font-weight:600}
 .pick input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
 .pick:has(:checked){background:var(--ink);color:var(--stairs)}.pick:has(:focus-visible){outline:3px solid #6a3fc0;outline-offset:3px}
-#setup:has(#onCloud:checked) .server,#setup:has(#onServer:checked) .cloud{display:none}
+#setup:has(#onCloud:checked) .server,#setup:has(#onServer:checked) .cloud,#setup:has(#onOurs:checked) :is(.cloud,.server){display:none}
+.ours{display:none}#setup:has(#onOurs:checked) .ours{display:block;padding-bottom:clamp(52px,8vw,96px)}.ours .big{margin:22px 8px 0 0}.ours .big+.big{background:none;color:inherit;box-shadow:inset 0 0 0 3px}@media(prefers-color-scheme:dark){.ours .big:first-child{background:#ffc21a;color:#2a1840}}
 .steps{list-style:none;margin:44px 0 0;padding:0}
 .steps li{margin-left:calc(var(--i)*clamp(14px,7vw,110px) + max(20px,(100% - 1160px)/2));background:var(--c);color:#fff;padding:26px max(20px,calc((100vw - 1160px)/2)) 32px 28px;display:grid;gap:10px;border-radius:18px 0 0 0;margin-top:-1px}
 .steps pre{background:#170b2a;color:#f6f0ff;border-radius:12px;padding:14px 16px;overflow-x:auto;max-width:640px}
@@ -283,11 +284,14 @@ pre{margin:0;font:14px/1.6 ui-monospace,Menlo,monospace}.tape pre{white-space:pr
 </div></section>
 
 <section class="floor" id="setup"><div class="wrap">
-  <h2>Set up Doorty in four steps</h2>
+  <h2>Set up Doorty</h2>
   <fieldset><legend>Where will it run?</legend>
+    <label class="pick" id="ours" hidden><input type="radio" name="where" id="onOurs"><b>We run it</b><span class="hint">Nothing to install</span></label>
     <label class="pick"><input type="radio" name="where" id="onCloud" checked><b>Cloudflare Workers</b><span class="hint">No server, no domain</span></label>
     <label class="pick"><input type="radio" name="where" id="onServer"><b>Your server</b><span class="hint">Docker or Podman</span></label>
   </fieldset>
+  <div class="ours"><p>Sign in with Telegram and choose: add our bot to your group, or connect your own bot with your name and picture. The page leads you step by step, and then shows who came in and who was shown out.</p>
+    <p><a class="big" id="startOurs">Use our bot</a><a class="big" id="startOwn">Connect my own bot</a></p></div>
   <div class="cloud"><p>You need a free Cloudflare account, and <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, Node.js 22.19 or newer and Git on your computer.</p>
     <p><b>Know the limits:</b> the free plan takes 100,000 requests a day, and every message in your groups is one. After that the bot stops until midnight UTC. The paid plan starts at $5 a month.</p>
     <p><a href="https://github.com/dmytrohoi/simple-antispam-telegram-bot/blob/main/CLOUDFLARE.md">Full guide, limits and fixes for Cloudflare</a></p></div>
@@ -415,7 +419,7 @@ const $=i=>document.getElementById(i),D='#2a1840',calm=matchMedia('(prefers-redu
 // ---- the public bot, hidden until it is set in config.js
 const BOT=window.SITE_CONFIG?.bot,invite=n=>`https://t.me/${BOT}?startgroup${n?`=m${n}`:''}&admin=restrict_members`;
 if(BOT){$('add').href=invite();$('add').hidden=$('addNote').hidden=false;$('own').textContent='Run your own'}
-if(window.SITE_CONFIG?.dashboard){$('dashboard').href=window.SITE_CONFIG.dashboard;$('dashboard').hidden=false}
+if(window.SITE_CONFIG?.dashboard){const to=window.SITE_CONFIG.dashboard;$('dashboard').href=to;$('dashboard').hidden=$('ours').hidden=false;$('onOurs').checked=true;$('startOurs').href=`${to}/#/start/ours`;$('startOwn').href=`${to}/#/start/own`}
 $('wel').value='Welcome {user}!\nPlease click button below ⤵️';$('btn').value="I'm not a bot";
 // ---- the house of all groups, hidden until the dashboard gives its numbers
 const drawHouse=(data)=>{

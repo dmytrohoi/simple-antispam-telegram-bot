@@ -129,6 +129,7 @@ celerybeat.pid
 
 # Environments
 .env
+.env.public
 .venv
 env/
 venv/
@@ -177,6 +178,9 @@ cython_debug/
 
 logs/
 db/
+
+# Not a build folder, see "parts/" above
+!src/doorty/additions/dashboard/pages/parts/
 
 # Cloudflare
 .wrangler/

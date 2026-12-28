@@ -5,7 +5,8 @@ from typing import TYPE_CHECKING
 
 from aiogram import F, Router
 from aiogram.filters import Command, CommandStart
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.filters.callback_data import CallbackData
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 from loguru import logger
 from pydantic import ValidationError
 
@@ -14,19 +15,28 @@ from doorty.modules.groups import GroupSettingsUpdate
 from doorty.utils.rights import can_change_settings
 
 from ..utils.settings_message import SettingsCallback, get_settings_message
+from .confirm_btn import has_button
 
 if TYPE_CHECKING:
     from aiogram import Bot
     from aiogram.filters import CommandObject
-    from aiogram.types import CallbackQuery, Message
+    from aiogram.types import CallbackQuery, User
 
     from doorty.door import Door
+    from doorty.modules.groups import GroupSettings
 
 
 router = Router(
     name="settings",
 )
 IS_GROUP = F.chat.type.in_({"group", "supergroup"})
+
+
+def get_message(door: "Door", group: "GroupSettings") -> dict:
+    """
+    Create the settings message with buttons of additions.
+    """
+    return get_settings_message(group, door.get_buttons(group.language))
 
 
 async def open_group(event: "Message", door: "Door") -> bool:
@@ -47,6 +57,15 @@ async def open_group(event: "Message", door: "Door") -> bool:
         )
     if not is_allowed:
         logger.info("Settings are not shown, not an administrator")
+        return False
+
+    if (
+        door.owner_id is not None
+        and not door.can_add(user.id if user else None)
+        and not await door.groups.is_known(chat.id)
+    ):
+        # It could be there before its owner connected it
+        logger.info("Settings are not shown, only the owner can start here")
         return False
 
     # The group can be new here: after an update from the first version, or
@@ -81,7 +100,7 @@ async def settings_command_handler(event: "Message", door: "Door"):
     if not await open_group(event, door):
         return
     group = await door.groups.get(event.chat.id)
-    await event.answer(**get_settings_message(group))
+    await event.answer(**get_message(door, group))
 
 
 @router.message(IS_GROUP, CommandStart(deep_link=True))
@@ -108,41 +127,119 @@ async def group_start_handler(
     # else: Telegram does not say who an anonymous administrator is, so their
     # right to change settings can't be checked. The buttons below do it
     group = await door.groups.get(event.chat.id)
-    await event.answer(**get_settings_message(group))
+    await event.answer(**get_message(door, group))
+
+
+class TrialCallback(CallbackData, prefix="trial"):
+    """Button of the door that everybody can try in a private chat."""
+
+
+async def get_start(
+    bot: "Bot", door: "Door", user: "User | None", is_open: bool = False
+) -> dict:
+    """
+    Create the answer to /start: the door to try, or what to do next.
+
+    Args:
+        bot (Bot): The bot instance.
+        door (Door): The bot and its storages.
+        user (User | None): Who tries the door.
+        is_open (bool): Is the button of the door already pressed?
+
+    """
+    settings, own = door.settings, door.settings.text_templates
+    language = settings.default_settings.language
+    is_ukrainian = (language or (user and user.language_code)) == "uk"
+    # What a group shows, and the words around it in the person's language
+    welcome = around = UKRAINIAN_TEMPLATES if is_ukrainian else own
+    if is_ukrainian and not language and own.model_fields_set:
+        welcome = own
+        around = UKRAINIAN_TEMPLATES.model_copy(
+            update={x: getattr(own, x) for x in own.model_fields_set}
+        )
+
+    buttons = []
+    can_add = door.can_add(user.id if user else None)
+    if can_add:
+        username = (await bot.me()).username
+        buttons.append([
+            InlineKeyboardButton(
+                text=around.add_to_group_button_text,
+                url=(
+                    f"https://t.me/{username}"
+                    "?startgroup&admin=restrict_members"
+                ),
+            ),
+        ])
+    if is_open:
+        minutes = settings.default_settings.remove_user_after
+        parts = [
+            around.fill(
+                "trial_done_text",
+                UKRAINIAN_TEMPLATES if is_ukrainian else None,
+                minutes=minutes,
+            )
+        ]
+        if can_add:
+            parts.append(around.private_start_text)
+        buttons += door.get_buttons("uk" if is_ukrainian else "en")
+    else:
+        parts = [
+            around.trial_text,
+            welcome.fill(
+                "welcome_message_text",
+                user=user.mention_html() if user else "",
+            ),
+        ]
+        buttons.insert(0, [
+            InlineKeyboardButton(
+                text=welcome.confirm_button_text,
+                callback_data=TrialCallback().pack(),
+            ),
+        ])
+    return {
+        "text": "\n\n".join(parts),
+        "reply_markup": (
+            InlineKeyboardMarkup(inline_keyboard=buttons) if buttons else None
+        ),
+    }
 
 
 @router.message(F.chat.type == "private", CommandStart())
 async def private_start_handler(event: "Message", bot: "Bot", door: "Door"):
     """
-    Explain what the bot does and offer to add it to a group.
+    Let the person try the door like a new member of a group.
     """
-    settings = door.settings
-    user = event.from_user
-    is_ukrainian = (
-        settings.default_settings.language
-        or (
-            user.language_code
-            if user and not settings.text_templates.model_fields_set
-            else None
-        )
-    ) == "uk"
-    texts = UKRAINIAN_TEMPLATES if is_ukrainian else settings.text_templates
+    await event.answer(**await get_start(bot, door, event.from_user))
+    await door.tell("started", event.chat.id)
 
-    keyboard = None
-    if door.can_add(user.id if user else None):
-        username = (await bot.me()).username
-        keyboard = InlineKeyboardMarkup(
-            inline_keyboard=[[
-                InlineKeyboardButton(
-                    text=texts.add_to_group_button_text,
-                    url=(
-                        f"https://t.me/{username}"
-                        "?startgroup&admin=restrict_members"
-                    ),
-                ),
-            ]],
+
+@router.callback_query(TrialCallback.filter())
+async def trial_button_handler(
+    event: "CallbackQuery", bot: "Bot", door: "Door"
+):
+    """
+    Open the door that is tried and tell what to do next.
+    """
+    try:
+        await event.answer()
+    except Exception as e:
+        # E.g. the click is too old, the door still has to open
+        logger.error(f"Failed to answer callback query: {e}")
+    message = event.message
+    # Modified apps can send any data for any message, also in a group
+    if (
+        not isinstance(message, Message)
+        or message.chat.type != "private"
+        or not has_button(message, event.data)
+    ):
+        return
+    try:
+        await message.edit_text(
+            **await get_start(bot, door, event.from_user, is_open=True)
         )
-    await event.answer(texts.private_start_text, reply_markup=keyboard)
+    except Exception as e:
+        logger.error(f"The door that is tried does not open: {e}")
 
 
 @router.callback_query(SettingsCallback.filter())
@@ -193,5 +290,5 @@ async def settings_button_handler(
     await bot.edit_message_text(
         chat_id=chat.id,
         message_id=event.message.message_id,
-        **get_settings_message(new_group),
+        **get_message(door, new_group),
     )

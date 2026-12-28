@@ -63,7 +63,8 @@ async def send_welcome_message(
     for attempt in range(1, SEND_ATTEMPTS + 1):
         try:
             return await event.answer(
-                text=group.texts.welcome_message_text.format(
+                text=group.texts.fill(
+                    "welcome_message_text",
                     user=user.mention_html(),
                 ),
                 reply_markup=InlineKeyboardMarkup(
@@ -186,8 +187,6 @@ async def stop_at_the_door(
     # Saved first, so the user is checked even if a request below fails or the
     # bot stops in between
     await door.newcomers.save(newcomer, group.remove_user_after)
-    if not is_repeated:
-        await door.tell("joined", chat_id)
 
     if group.additional_delay:
         try:
@@ -210,6 +209,10 @@ async def stop_at_the_door(
             logger.info(f"User access has been restricted: {result}")
         except Exception as e:
             logger.error(f"Failed to restrict user: {e}")
+
+    if not is_repeated:
+        # After the mute, because additions can be slow
+        await door.tell("joined", chat_id)
 
     new_message = await send_welcome_message(event, group)
     if not new_message:

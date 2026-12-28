@@ -95,10 +95,3 @@ class TelegramConfig(BaseModel):
             b"doorty webhook",
             hashlib.sha256,
         ).hexdigest()
-
-    @property
-    def webhook_url(self) -> str:
-        """
-        Generate the webhook URL for the bot.
-        """
-        return f"{self.webhook_base_url.rstrip('/')}{self.webhook_path}"

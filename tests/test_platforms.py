@@ -22,9 +22,14 @@ from aiogram.methods import LeaveChat
 from apscheduler.triggers.interval import IntervalTrigger
 from loguru import logger
 
+from doorty.additions.dashboard import Dashboard
+from doorty.additions.dashboard.settings import DashboardSettings
+from doorty.additions.multi_bots.settings import MultiBotsSettings
+from doorty.bot import doorty
 from doorty.cloudflare import deploy as module
 from doorty.cloudflare import newcomers as cloudflare
 from doorty.config import PREFIX, Settings
+from doorty.config.models.telegram import TelegramConfig
 from doorty.modules.bot.remove_silent import remove_silent
 from doorty.modules.bot.setup import set_up
 from doorty.modules.groups import GroupSettingsUpdate
@@ -32,6 +37,7 @@ from doorty.modules.newcomers import Newcomer
 from doorty.modules.scheduler import app as scheduler
 from doorty.modules.scheduler.routes import kick_user_job
 from doorty.server.app import ServerSession
+from doorty.server.database import MIGRATIONS
 
 from .conftest import (
     CHAT,
@@ -40,23 +46,100 @@ from .conftest import (
     open_server,
     restricted,
 )
+from .public import SETTINGS
 
 TOKEN = "123456789:" + "A" * 35
-FOLDER = Path(__file__).parent.parent / "src/doorty"
+PROJECT = Path(__file__).parent.parent
+FOLDER = PROJECT / "src/doorty"
 
 
-@pytest.mark.parametrize(
-    "folder", ["modules/bot", "modules/groups", "config", "utils"]
+def get_imports(*names):
+    """Get names of modules that are imported in files and folders."""
+    for name in names:
+        path = FOLDER / name
+        for file in [path] if path.is_file() else path.rglob("*.py"):
+            if "cli" in file.parts:
+                continue
+            for node in ast.walk(ast.parse(file.read_text())):
+                if isinstance(node, ast.ImportFrom) and not node.level:
+                    yield file, node.module
+                if isinstance(node, ast.Import):
+                    yield from ((file, x.name) for x in node.names)
+
+
+BASE_FILES = (
+    "app.py", "bot.py", "database.py", "door.py", "house.py", "web.py",
+    "config", "modules/bot", "modules/groups", "modules/newcomers.py",
 )
-def test_door_rules_do_not_know_the_platform(folder):
-    for file in (FOLDER / folder).rglob("*.py"):
-        if "cli" in file.parts:
-            continue
-        for node in ast.walk(ast.parse(file.read_text())):
-            name = getattr(node, "module", None) or ""
-            assert not name.startswith(
-                ("doorty.server", "doorty.cloudflare", "apscheduler", "aiohttp")
-            ), file
+
+
+def test_door_rules_do_not_know_the_platform():
+    platforms = (
+        "doorty.server", "doorty.cloudflare", "apscheduler", "aiohttp",
+        "workers", "js", "pyodide",
+    )
+    for file, name in get_imports(*BASE_FILES, "utils", "additions"):
+        assert not f"{name}.".startswith(
+            tuple(f"{x}." for x in platforms)
+        ), (file, name)
+
+
+def test_the_base_does_not_know_additions():
+    for file, name in get_imports(*BASE_FILES, "server", "cloudflare"):
+        if name == "doorty.public":
+            # The deploy checks settings of additions
+            assert file.name == "deploy.py"
+        assert not name.startswith("doorty.additions."), (file, name)
+    # And the dashboard does not know who uses it
+    for file, name in get_imports("additions/dashboard"):
+        assert "multi_bots" not in name, file
+
+
+def read_config(name):
+    text = (PROJECT / name).read_text()
+    return json.loads(
+        "\n".join(x for x in text.split("\n") if not x.strip().startswith("//"))
+    )
+
+
+def test_configs_of_cloudflare():
+    base, public = read_config("wrangler.jsonc"), read_config("public.jsonc")
+    for name in (
+        "compatibility_date", "compatibility_flags", "durable_objects",
+        "migrations", "observability",
+    ):
+        assert base[name] == public[name], name
+    # Addresses of requests have tokens of bots
+    assert base["observability"]["logs"]["invocation_logs"] is False
+    assert base["observability"]["traces"]["enabled"] is False
+    # They are two different programs in one account
+    assert base["name"] != public["name"]
+    names = [
+        [x["namespace_id"] for x in config["ratelimits"]]
+        for config in (base, public)
+    ]
+    assert not set(names[0]) & set(names[1])
+    databases = [x["d1_databases"][0]["database_name"] for x in (base, public)]
+    assert databases == [module.BASE.database, module.PUBLIC.database]
+    assert databases[0] != databases[1]
+    assert {x["name"] for x in public["ratelimits"]} == {
+        "VISIT_LIMIT", "API_LIMIT", "FRESH_LIMIT",
+    }
+    assert (PROJECT / public["main"]).is_file()
+    assert (PROJECT / public["assets"]["directory"] / "index.html").is_file()
+    # Two files with one name would be one migration
+    files = [
+        x.relative_to(MIGRATIONS).as_posix() for x in MIGRATIONS.rglob("*.sql")
+    ]
+    assert len(files) == len(set(files))
+    assert not {x.split("/")[0] for x in files if "/" in x} - {
+        "dashboard", "multi_bots",
+    }
+
+
+def test_secrets_are_not_in_git():
+    lines = (PROJECT / ".gitignore").read_text().split("\n")
+    assert {".env", ".env.public"} <= {*lines}
 
 
 async def test_server_starts_the_time_of_the_group(
@@ -200,14 +283,13 @@ async def test_server_ends_if_a_file_is_damaged(tmp_path, telegram, name):
 
 
 async def test_only_the_address_is_needed_to_start(env):
-    settings, bot = env.settings, env.bot
     for name in ("SetMyDescription", "SetMyCommands"):
         env.telegram.errors[name] = TelegramBadRequest
-    await set_up(bot, settings, "https://a.example/doorty/webhook")
+    await set_up(env.door, "https://a.example/")
     assert env.telegram.names.count("SetMyCommands") == 2
     env.telegram.errors["SetWebhook"] = TelegramBadRequest
     with pytest.raises(TelegramBadRequest):
-        await set_up(bot, settings, "https://a.example/doorty/webhook")
+        await set_up(env.door, "https://a.example/")
 
 
 @pytest.fixture
@@ -221,7 +303,7 @@ def log():
 @pytest.mark.parametrize(("value", "is_told"), [([], True), ("*", False)])
 async def test_log_says_that_nobody_can_add_the_bot(env, log, value, is_told):
     env.settings.administrators = value
-    await set_up(env.bot, env.settings, "https://a.example/doorty/webhook")
+    await set_up(env.door, "https://a.example")
     assert any("Nobody can add" in x for x in log) is is_told
 
 
@@ -234,8 +316,10 @@ def deploy(tmp_path, monkeypatch):
         assert command[1:5] == ["run", "--group", "cloudflare", "pywrangler"]
         commands.append(" ".join(command[5:8]))
         if command[5] == "deploy":
-            secrets.update(json.loads(Path(command[-1]).read_text()))
-            secrets["file"] = command[-1]
+            file = command[command.index("--secrets-file") + 1]
+            secrets.update(json.loads(Path(file).read_text()))
+            secrets["file"] = file
+        secrets["options"] = command[8:]
         # The database does not exist yet
         return subprocess.CompletedProcess(command, command[6] == "info")
 
@@ -245,12 +329,13 @@ def deploy(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(module.subprocess, "run", run)
 
-    def start(text):
-        Path(".env").write_text(text)
-        module.deploy()
+    def start(text, target=module.BASE):
+        Path(target.env_file).write_text(text)
+        secrets["address"] = module.deploy(target)
         return commands, secrets
 
-    return start
+    yield start
+    doorty.additions.clear()
 
 
 def test_deploy(deploy, log):
@@ -269,6 +354,8 @@ def test_deploy(deploy, log):
     assert any("Nobody can add" in x for x in log)
     # The file with the token is deleted, other secrets were never there
     assert not Path(secrets.pop("file")).exists()
+    assert secrets.pop("address") is None
+    assert "--config" not in secrets.pop("options")
     assert secrets == {
         "doorty_telegram__token": TOKEN,
         "doorty_administrators": "",
@@ -303,6 +390,101 @@ def test_deploy_for_everyone(deploy, log):
 def test_nothing_is_sent_with_wrong_settings(deploy, text):
     with pytest.raises(module.DeployError):
         deploy(text)
+
+
+PUBLIC = {
+    "doorty_telegram__token": TOKEN,
+    **SETTINGS,
+}
+
+
+def write(values):
+    return "".join(f"{k}='{v}'\n" for k, v in values.items())
+
+
+@pytest.fixture
+def public_deploy(deploy, monkeypatch):
+    # The module applies additions only once
+    monkeypatch.delitem(sys.modules, "doorty.public", raising=False)
+    return lambda values: deploy(write(values), module.PUBLIC)
+
+
+def test_public_deploy(public_deploy):
+    Path(".env").write_text(f"doorty_telegram__token={TOKEN}1\n")
+    commands, secrets = public_deploy(PUBLIC)
+    assert commands == [
+        "d1 info doorty-public",
+        "d1 create doorty-public",
+        "d1 migrations apply",
+        "deploy --domain bot.example.com",
+    ]
+    assert secrets["options"][-2:] == ["--config", "public.jsonc"]
+    assert secrets["address"] == "https://bot.example.com"
+    # Not from .env
+    assert secrets["doorty_telegram__token"] == TOKEN
+    assert secrets["doorty_owners"] == "1"
+
+
+def test_public_deploy_to_the_free_address(public_deploy):
+    address = "https://doorty-public.name.workers.dev"
+    commands, secrets = public_deploy(
+        {**PUBLIC, "doorty_dashboard__address": address}
+    )
+    assert commands[-1].startswith("deploy --secrets-file")
+    assert secrets["address"] == address
+
+
+@pytest.mark.parametrize("name", module.PUBLIC.required)
+def test_public_deploy_needs_all_settings(public_deploy, name):
+    values = {**PUBLIC}
+    del values[f"doorty_{name}"]
+    with pytest.raises(module.DeployError, match=name):
+        public_deploy(values)
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("dashboard__address", "bot.example.com"),
+        ("dashboard__client_secret", ""),
+        ("multi_bots__token_key", "short"),
+        ("multi_bots__webhook_key", "short"),
+        ("owners", "@me"),
+    ],
+)
+def test_public_deploy_checks_settings(public_deploy, name, value):
+    with pytest.raises(module.DeployError, match=name.split("__")[-1]):
+        public_deploy({**PUBLIC, f"doorty_{name}": value})
+
+
+@pytest.mark.parametrize("name", [".env.template", ".env.public.template"])
+def test_templates_of_settings(name):
+    """Names in templates are the real ones."""
+    names = {
+        x.lstrip("# ").split("=")[0]
+        for x in (PROJECT / name).read_text().split("\n")
+        if "doorty_" in x and "=" in x
+    }
+    if name == ".env.public.template":
+        assert {f"doorty_{x}" for x in module.PUBLIC.required} <= names
+    known = {f"doorty_{x}" for x in Settings.model_fields} | {
+        f"doorty_telegram__{x}" for x in TelegramConfig.model_fields
+    } | {
+        f"doorty_dashboard__{x}" for x in DashboardSettings.model_fields
+    } | {
+        f"doorty_multi_bots__{x}" for x in MultiBotsSettings.model_fields
+    } | {"doorty_owners"}
+    assert names <= known, names - known
+
+
+async def test_server_refuses_additions_with_pages(tmp_path, telegram):
+    doorty.use(Dashboard())
+    try:
+        with pytest.raises(ValueError, match="only on Cloudflare"):
+            async with open_server(tmp_path, telegram):
+                pass
+    finally:
+        doorty.additions.clear()
 
 
 def test_light_aiogram_can_prepare_every_type():

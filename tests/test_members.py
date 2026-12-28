@@ -13,7 +13,16 @@ from doorty.modules.bot.remove_silent import remove_silent
 from doorty.modules.groups import GroupSettingsUpdate
 from doorty.modules.newcomers import Newcomer
 
-from .conftest import CHAT, OTHER, USER, admin, left, member, restricted
+from .conftest import (
+    ADMIN,
+    CHAT,
+    OTHER,
+    USER,
+    admin,
+    left,
+    member,
+    restricted,
+)
 
 CONFIRM = f"verify_user:confirm:{USER.id}"
 FOREVER = datetime.fromtimestamp(0, UTC)
@@ -87,6 +96,60 @@ async def test_short_limit_before_joining_is_not_lifted(env):
     await env.click(CONFIRM)
     assert "RestrictChatMember" not in env.telegram.names
     assert "will be granted" in env.telegram.last("EditMessageText").text
+
+
+async def test_wrong_words_about_the_limit_do_not_stop_a_member(env):
+    env.settings.text_templates.additional_text_for_permissions = "{when}"
+    end = datetime.now(UTC) + timedelta(minutes=3)
+    await env.change_member(restricted(False, until_date=end), restricted())
+    await env.click(CONFIRM)
+    assert "will be granted" in env.telegram.last("EditMessageText").text
+    assert not await env.waiting()
+
+
+async def test_wrong_words_in_other_texts_lose_no_message(env):
+    texts, telegram = env.settings.text_templates, env.telegram
+    for name in (
+        "invited_by_admin_text",
+        "invited_not_by_admin_text",
+        "settings_text",
+        "confirmed_member_text",
+        "kicked_user_text",
+        "kick_user_error_text",
+        "user_left_text",
+    ):
+        setattr(texts, name, "{when}")
+    me = {"me": True, "by": ADMIN}
+
+    await env.change_member(left(env.me), admin(env.me), **me)
+    assert "I will start" in telegram.last("SendMessage").text
+    await env.write("/settings")
+    assert "Settings of this group" in telegram.last("SendMessage").text
+
+    await join(env)
+    await env.click(CONFIRM)
+    assert "You are now a member" in telegram.last("EditMessageText").text
+
+    await join(env)
+    await env.timeout()
+    assert "has been kicked" in telegram.last("EditMessageText").text
+
+    await join(env)
+    telegram.errors["UnbanChatMember"] = TelegramBadRequest
+    await env.timeout()
+    assert "Failed to kick" in telegram.last("SendMessage").text
+    telegram.errors.clear()
+
+    await join(env)
+    telegram.errors["DeleteMessage"] = TelegramBadRequest
+    await env.change_member(member(), left())
+    assert "has left" in telegram.last("EditMessageText").text
+
+    env.settings.administrators = [42]
+    await env.change_member(
+        left(env.me), admin(env.me), me=True, by=ADMIN
+    )
+    assert "I can't start" in telegram.last("SendMessage").text
 
 
 async def test_expired_limit_does_not_matter(env):

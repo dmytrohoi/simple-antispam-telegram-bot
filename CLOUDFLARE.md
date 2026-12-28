@@ -7,7 +7,7 @@
 
 **Run your own bot without a server and without a domain.** Cloudflare gives it an address, and the free plan is enough for most groups. It is the same bot and the same `.env` as on [your own server](README.md#set-it-up-on-your-server).
 
-Read [the limits](#limits) first.
+Read [the limits](#limits) first. Want a dashboard, or a bot that other people can use too? It is in [another guide](PUBLIC.md).
 
 ## Set it up
 

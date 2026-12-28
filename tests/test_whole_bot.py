@@ -86,13 +86,15 @@ def wait_for(check, seconds, step=0.2):
 class FakeTelegram(ThreadingHTTPServer):
     """Telegram Bot API that remembers requests and members of the group."""
 
+    handler: type
+
     def __init__(self):
         self.calls = []
         # Method: the code of the error
         self.errors = {}
         self.delays = {}
         self.members = {OWNER["id"]: {"status": "administrator", **RIGHTS}}
-        super().__init__(("127.0.0.1", 0), Handler)
+        super().__init__(("127.0.0.1", 0), self.handler)
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
     @property
@@ -155,6 +157,9 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+FakeTelegram.handler = Handler
+
+
 def parse_form(body, boundary):
     result = {}
     for part in body.split(b"--" + boundary.strip('"').encode())[1:-1]:
@@ -169,6 +174,7 @@ class Program:
 
     def __init__(self, folder, command, telegram, port, secret):
         self.telegram, self.port, self.secret = telegram, port, secret
+        self.webhook = "/doorty/webhook"
         self.update_id = 0
         self.log = folder / "output.log"
         self.process = subprocess.Popen(
@@ -212,7 +218,7 @@ class Program:
         """Send an update and wait until the bot has finished with it."""
         self.update_id += 1
         update = {"update_id": self.update_id, **update}
-        assert self.request("/doorty/webhook", update)[0] == status
+        assert self.request(self.webhook, update)[0] == status
         count = len(self.telegram.calls) if is_last else -1
         while count != len(self.telegram.calls):
             count = len(self.telegram.calls)
@@ -251,7 +257,7 @@ class Program:
             ] if text.startswith("/") else [],
         })
 
-    def press(self, user, data, message_id=5):
+    def press(self, user, data, message_id=5, chat=GROUP):
         self.send(callback_query={
             "id": "1",
             "from": user,
@@ -260,7 +266,7 @@ class Program:
             "message": {
                 "message_id": message_id,
                 "date": 1,
-                "chat": GROUP,
+                "chat": chat,
                 "from": ME,
                 "text": "x",
                 "reply_markup": {
@@ -308,12 +314,11 @@ def start_server(folder, telegram):
     return command, port, "https://bot.example.com"
 
 
-def start_cloudflare(folder, telegram):
-    if not shutil.which("node"):
-        pytest.skip("Node.js is not installed")
-    port = get_port()
-    # A copy, because Wrangler reads .env in the folder of the project
-    for name in ("src", "pyproject.toml", "wrangler.jsonc", "pylock.toml"):
+def copy_project(folder):
+    """Make a copy, because Wrangler reads .env in the folder of the project."""
+    for name in (
+        "src", "pyproject.toml", "wrangler.jsonc", "public.jsonc", "pylock.toml",
+    ):
         path = PROJECT / name
         if path.is_dir():
             shutil.copytree(
@@ -323,6 +328,28 @@ def start_cloudflare(folder, telegram):
             )
         elif path.exists():
             shutil.copy(path, folder / name)
+
+
+PYWRANGLER = (sys.executable, "-m", "pywrangler")
+
+
+def run_wrangler(folder, *args):
+    result = subprocess.run(
+        [*PYWRANGLER, *args],
+        cwd=folder,
+        env=get_environment(),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def start_cloudflare(folder, telegram):
+    if not shutil.which("node"):
+        pytest.skip("Node.js is not installed")
+    port = get_port()
+    copy_project(folder)
     write_settings(
         folder,
         telegram,
@@ -333,17 +360,8 @@ def start_cloudflare(folder, telegram):
             "doorty_administrators"
         ),
     )
-    pywrangler = [sys.executable, "-m", "pywrangler"]
-    result = subprocess.run(
-        [*pywrangler, "d1", "migrations", "apply", "DB", "--local"],
-        cwd=folder,
-        env=get_environment(),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
-    command = [*pywrangler, "dev", "--port", str(port)]
+    run_wrangler(folder, "d1", "migrations", "apply", "DB", "--local")
+    command = [*PYWRANGLER, "dev", "--port", str(port)]
     return command, port, f"https://127.0.0.1:{port}"
 
 
@@ -447,6 +465,9 @@ def test_story(program):
     program.write("/start", {"id": 1, "type": "private"})
     markup = telegram.of("sendMessage")[-1]["reply_markup"]
     assert "https://t.me/doorty_bot?startgroup" in markup
+    assert '"callback_data":"trial"' in markup.replace(" ", "")
+    program.press(person(1), "trial", chat={"id": 1, "type": "private"})
+    assert "The door is open" in telegram.of("editMessageText")[-1]["text"]
     channel = {"id": -1009, "type": "channel", "title": "News"}
     program.send(my_chat_member={
         "chat": channel,

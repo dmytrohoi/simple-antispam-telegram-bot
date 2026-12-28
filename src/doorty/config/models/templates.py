@@ -1,13 +1,17 @@
 __all__ = ("TemplatesSettings",)
 
-from pydantic import BaseModel, Field
+from loguru import logger
+from pydantic import BaseModel, Field, ValidationInfo, field_validator
 
 
 class TemplatesSettings(BaseModel):
     """Default settings for the bot."""
 
     welcome_message_text: str = Field(
-        default="Welcome {user}!\nPlease click button below ⤵️",
+        default=(
+            "Welcome, {user}!\nPress the button below to show that you're "
+            "not a bot ⤵️"
+        ),
         description="Welcome message for new members",
     )
     confirm_button_text: str = Field(
@@ -94,14 +98,67 @@ class TemplatesSettings(BaseModel):
     )
     private_start_text: str = Field(
         default=(
-            "Hi! I ask new members of a group to press a button. Those who "
-            "stay silent are removed.\n\n"
             "Add me to your group, keep the <b>Ban users</b> right on, then "
             "send /settings there."
         ),
-        description="Text for /start in a private chat",
+        description="How to start, it is shown after the trial of the door",
+    )
+    trial_text: str = Field(
+        default=(
+            "Knock, knock! 🚪\nThis is what a new member of your group sees:"
+        ),
+        description="Text for /start in a private chat, above the welcome",
+    )
+    trial_done_text: str = Field(
+        default=(
+            "<b>The door is open</b> 🎉\nThat's all your new members have to "
+            "do. Those who stay silent for {minutes} min are shown out."
+        ),
+        description="Text after the button of the trial is pressed",
     )
     add_to_group_button_text: str = Field(
         default="Add to my group",
         description="Text for the button that adds the bot to a group",
     )
+
+    @field_validator("welcome_message_text", "confirm_button_text")
+    @classmethod
+    def replace_empty(cls, value: str, info: ValidationInfo) -> str:
+        """
+        Use the default text: without the button everybody would be removed.
+        """
+        if value.strip():
+            return value
+        return cls.model_fields[info.field_name].default
+
+    def fill(
+        self,
+        name: str,
+        fallback: "TemplatesSettings | None" = None,
+        **values: str | int,
+    ) -> str:
+        """
+        Fill in a text, or the default one if its words in {} are wrong.
+
+        Owners write these texts, and new members can't wait until they are
+        corrected.
+
+        Args:
+            name (str): The name of the text.
+            fallback (TemplatesSettings | None): Where to take the default
+                text, English if it is empty.
+            **values (str | int): What to put instead of the words in {}.
+
+        """
+        try:
+            return getattr(self, name).format(**values)
+        except (
+            ArithmeticError,
+            AttributeError,
+            LookupError,
+            TypeError,
+            ValueError,
+        ) as e:
+            logger.error(f"Wrong words in {{}} in {name}: {e!r}")
+            texts = fallback or type(self)()
+            return getattr(texts, name).format(**values)

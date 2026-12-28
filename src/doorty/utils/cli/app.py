@@ -2,7 +2,7 @@ __all__ = ("click_app",)
 
 import asyncio
 from functools import wraps
-from click import ClickException, Group, echo
+from click import ClickException, Group, echo, option
 
 
 click_app = Group(
@@ -59,18 +59,49 @@ async def start():
         raise SystemExit(1) from None
 
 
+@click_app.command(
+    name="profile",
+    help="Fill the profile of the public bot, its token is in .env.public",
+)
+@option(
+    "--avatar",
+    is_flag=True,
+    help="Send the avatar also if the bot already has one",
+)
+@awaitable
+async def profile(avatar: bool):
+    """
+    Fill the profile of the public bot.
+    """
+    from doorty.profile import ProfileError, fill
+
+    try:
+        await fill(".env.public", replace_avatar=avatar)
+    except ProfileError as e:
+        raise ClickException(str(e)) from None
+
+
 @click_app.command(name="deploy", help="Send the bot to Cloudflare")
-def deploy():
+@option(
+    "--public",
+    is_flag=True,
+    help="Send the public bot with the dashboard, its settings are in "
+    ".env.public",
+)
+def deploy(public: bool):
     """
     Send the bot to Cloudflare.
     """
     from doorty.cloudflare import deploy as cloudflare
 
     try:
-        cloudflare.deploy()
+        address = cloudflare.deploy(
+            cloudflare.PUBLIC if public else cloudflare.BASE
+        )
     except cloudflare.DeployError as e:
         raise ClickException(str(e)) from None
-    echo(
-        "\nOpen the https://….workers.dev address from the text above once, "
-        "it connects the bot to Telegram."
-    )
+    if address:
+        text = f"Open {address}/connect once"
+    else:
+        text = "Open the https://….workers.dev address from the text above once"
+    echo(f"\n{text}, it connects the bot to Telegram.")

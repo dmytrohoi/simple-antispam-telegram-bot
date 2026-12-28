@@ -3,7 +3,10 @@ __all__ = ("UKRAINIAN_TEMPLATES",)
 from .templates import TemplatesSettings
 
 UKRAINIAN_TEMPLATES = TemplatesSettings(
-    welcome_message_text="Вітаємо, {user}!\nНатисніть кнопку нижче ⤵️",
+    welcome_message_text=(
+        "Вітаємо, {user}!\nНатисніть кнопку нижче, щоб показати, що ви "
+        "не бот ⤵️"
+    ),
     confirm_button_text="Я не бот",
     confirmed_member_text="Вітаємо, {user}!\nТепер ви з нами.",
     user_left_text="{user} більше не в групі.",
@@ -40,10 +43,13 @@ UKRAINIAN_TEMPLATES = TemplatesSettings(
         "право блокувати користувачів."
     ),
     private_start_text=(
-        "Вітаю! Я прошу нових учасників групи натиснути кнопку. Тих, хто "
-        "мовчить, я видаляю.\n\n"
         "Додайте мене до групи, залиште право <b>блокувати "
         "користувачів</b>, а потім надішліть там /settings."
+    ),
+    trial_text="Стук-стук! 🚪\nОсь що бачить новий учасник вашої групи:",
+    trial_done_text=(
+        "<b>Двері відчинено</b> 🎉\nБільше від нових учасників нічого не "
+        "треба. Тих, хто мовчить {minutes} хв, я випроваджую."
     ),
     add_to_group_button_text="Додати до групи",
 )
