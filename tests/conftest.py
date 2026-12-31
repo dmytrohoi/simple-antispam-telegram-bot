@@ -18,7 +18,9 @@ from doorty.config import Settings
 # Tests must not see the real bot
 Settings.model_config["env_file"] = None
 
+import json
 import sqlite3
+import time
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -31,8 +33,9 @@ from aiogram.client.session.base import BaseSession
 
 from doorty.additions import Addition
 from doorty.bot import doorty
+from doorty.cloudflare.clock import Schedule
 from doorty.cloudflare.database import D1Database
-from doorty.cloudflare.newcomers import DurableNewcomers
+from doorty.cloudflare.newcomers import ClockNewcomers
 from doorty.house import House
 from doorty.modules.bot.remove_silent import remove_silent
 from doorty.modules.bot.routes import member_join
@@ -180,6 +183,7 @@ class FakeStorage:
         self.sql = self
         self.d1 = FakeD1()
         self.alarm = None
+        self.values = {}
 
     def exec(self, sql, *values):
         # The real one saves them as text too, and then "false" is true
@@ -199,6 +203,48 @@ class FakeStorage:
 
     async def deleteAlarm(self):
         self.alarm = None
+
+    async def get(self, name):
+        return self.values.get(name)
+
+    async def deleteAll(self):
+        self.__init__()
+
+
+class FakeClock:
+    """
+    The clock as other objects see it.
+
+    Calls between objects have only simple values, so a wrong one fails here.
+    """
+
+    def __init__(self, house):
+        self.jobs = []
+        self.schedule = Schedule(FakeStorage(), house, self.ask_hand)
+
+    async def ask_hand(self, names):
+        self.jobs.append(names)
+        return []
+
+    async def ring(self):
+        """The next minute has come."""
+        self.schedule.turns.clear()
+        await self.schedule.run()
+
+    async def tell_additions(self):
+        """The same, but nobody is removed and no job starts."""
+        self.schedule.turns.clear()
+        await self.schedule._tell_additions(time.time())
+
+    def __getattr__(self, name):
+        assert not name.startswith("_"), name
+        method = getattr(self.schedule, name)
+
+        async def call(*args):
+            answer = await method(*json.loads(json.dumps(args)))
+            return json.loads(json.dumps(answer))
+
+        return call
 
 
 class Listener(Addition):
@@ -259,6 +305,14 @@ class Env:
         self.events = listener
         self.me = t.User(id=self.bot.id, is_bot=True, first_name="Bot")
         self.update_id = 0
+        # Only on Cloudflare
+        self.clock = getattr(door.newcomers, "clock", None)
+        # The list itself, updates can't do everything with it
+        self.newcomers = (
+            self.clock.schedule._get_people(self.bot.id)
+            if self.clock
+            else door.newcomers
+        )
 
     async def feed(self, **kwargs):
         self.telegram.calls.clear()
@@ -267,6 +321,8 @@ class Env:
         await doorty.feed(
             self.door, t.Update(update_id=self.update_id, **kwargs)
         )
+        if self.clock:
+            await self.clock.tell_additions()
 
     async def change_member(
         self, old, new, by=USER, chat=CHAT, me=False, date=None
@@ -319,15 +375,25 @@ class Env:
         )
 
     async def waiting(self, chat=CHAT, user=USER):
-        return await self.door.newcomers.get(chat.id, user.id)
+        return await self.newcomers.get(chat.id, user.id)
 
     async def timeout(self, chat=CHAT, **changes):
         """The time of the person is over."""
         self.telegram.calls.clear()
         self.events.events.clear()
         newcomer = replace(await self.waiting(chat), **changes)
-        await self.door.newcomers.save(newcomer, 0)
-        await remove_silent(self.door, newcomer)
+        if self.clock:
+            await self.newcomers.save(newcomer, -1)
+            await self.clock.ring()
+        else:
+            await self.newcomers.save(newcomer, 0)
+            await self.remove(newcomer)
+
+    async def remove(self, newcomer):
+        """Only the rules of the removal, without the timer."""
+        await remove_silent(
+            replace(self.door, newcomers=self.newcomers), newcomer
+        )
 
 
 @pytest.fixture
@@ -365,7 +431,8 @@ async def open_server(folder, telegram):
 async def open_cloudflare(folder, telegram):
     """The door of Cloudflare, for the real one see test_whole_bot.py."""
     house = FakeHouse(telegram)
-    yield replace(house.main, newcomers=DurableNewcomers(FakeStorage()))
+    newcomers = ClockNewcomers(FakeClock(house), house.main.bot.id)
+    yield replace(house.main, newcomers=newcomers)
 
 
 @pytest.fixture(params=[open_server, open_cloudflare])

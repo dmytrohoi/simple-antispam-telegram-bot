@@ -333,8 +333,8 @@ class PublicProgram(Program):
         self.write("/start", {"id": user["id"], "type": "private"}, user)
 
     def tick(self):
-        """The timer of Cloudflare."""
-        url = f"{self.address}/cdn-cgi/handler/scheduled?cron=*/10+*+*+*+*"
+        """Do all jobs of the clock now, see Default.scheduled."""
+        url = f"{self.address}/cdn-cgi/handler/scheduled"
         with urllib.request.urlopen(url, timeout=60) as response:
             return response.status
 

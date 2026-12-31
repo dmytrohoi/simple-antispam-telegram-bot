@@ -360,10 +360,10 @@ async def get_feed(
         "USING (bot_id, chat_id) WHERE user_id = ? UNION "
         "SELECT events.* FROM json_each(?) AS own CROSS JOIN events "
         # The newest ones first, so the rest is read only for them
-        "ON bot_id = own.value ORDER BY id DESC LIMIT ?) AS found "
+        "ON bot_id = own.value ORDER BY time DESC, id DESC LIMIT ?) AS found "
         "LEFT JOIN group_state USING (bot_id, chat_id) "
         "LEFT JOIN groups USING (bot_id, chat_id) "
-        "ORDER BY found.id DESC",
+        "ORDER BY time DESC, found.id DESC",
         # Some of them can be in groups where the person has no rights now
         session.user_id, json.dumps(sorted(own)), FEED_SIZE * 2,
     )

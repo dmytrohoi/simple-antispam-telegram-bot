@@ -1,30 +1,31 @@
 """
 The Worker, Cloudflare starts it from src/worker.py.
 
-Every group has its own Durable Object, so its updates and timers are in one
-place. Usual messages do not get there, only commands do.
+Every group has its own Durable Object that handles its updates. Usual messages
+do not get there, only commands do. One more object is the clock for all groups.
 """
 
 __all__ = ("Clock", "Default", "GroupGuard")
 
+import asyncio
 import sys
-import time
 from dataclasses import replace
 
 from aiogram.types import Update
 from loguru import logger
+from pydantic import ValidationError
 from pyodide.ffi import JsException
 from workers import DurableObject, WorkerEntrypoint
 from workers import Response as WorkerResponse
 
 from doorty.bot import doorty
-from doorty.modules.bot.remove_silent import remove_silent
 from doorty.utils.telegram_errors import TEMPORARY_ERRORS
 from doorty.web import Request, Response, answer
 
-from . import clock
+from .clock import Schedule, do_jobs, get_clock
 from .house import get_house
-from .newcomers import RETRY_AFTER, DurableNewcomers
+from .newcomers import ClockNewcomers, give_to_clock
+from .timeout import timeout
 
 HEADERS = {
     "Cache-Control": "no-store",
@@ -46,18 +47,13 @@ logger.add(
 
 
 class GroupGuard(DurableObject):
-    """One group: people who wait at the door, and the timer."""
+    """One group: all its updates are handled here."""
 
     def __init__(self, ctx, env):
         super().__init__(ctx, env)
-        self.newcomers = DurableNewcomers(self.ctx.storage)
-
-    async def find_door(self, bot_id: int):
-        """
-        Find the bot, None if its owner took it away.
-        """
-        door = await get_house().find_door(bot_id)
-        return door and replace(door, newcomers=self.newcomers)
+        self.lock = asyncio.Lock()
+        # It is not known yet, see give_to_clock
+        self.has_old_list = True
 
     async def handle(self, bot_id: int, update: str):
         """
@@ -66,70 +62,73 @@ class GroupGuard(DurableObject):
         After an error Telegram sends the update again, so only errors that
         can pass by themselves go further.
         """
-        # The timer has to know the bot too
-        if await self.ctx.storage.get("bot_id") != bot_id:
-            await self.ctx.storage.put("bot_id", bot_id)
+        await self.give_people_to_the_clock()
         try:
-            if door := await self.find_door(bot_id):
-                await doorty.feed(door, Update.model_validate_json(update))
+            if door := await get_house().find_door(bot_id):
+                newcomers = ClockNewcomers(get_clock(self.env), bot_id)
+                await doorty.feed(
+                    replace(door, newcomers=newcomers),
+                    Update.model_validate_json(update),
+                )
         except (*TEMPORARY_ERRORS, JsException):
             # JsException is a problem of Cloudflare, e.g. with the database
             raise
+        except ValidationError as e:
+            # Its text would have parts of the update, with names of people
+            logger.error(f"Update skipped: {e.error_count()} errors in it")
         except Exception as e:
             logger.error(f"Update skipped: {type(e).__name__}: {e}")
 
     async def alarm(self, *args):
         """
-        Remove people whose time is over.
+        Called only if the alarm was set before groups had one common clock.
         """
-        newcomers = await self.newcomers.get_due()
-        try:
-            door = await self.find_door(await self.ctx.storage.get("bot_id"))
-            is_over = newcomers and (
-                door is None
-                or await door.house.is_blocked(newcomers[0].chat_id)
-            )
-        except Exception as e:
-            # After errors Cloudflare starts an alarm only 6 times
-            logger.error(f"The bot is not found, will retry: {e}")
-            await self.newcomers.set_alarm(int(time.time()) + RETRY_AFTER)
-            return
-        if is_over:
-            await self.newcomers.forget_group(newcomers[0].chat_id)
-            return
-        for newcomer in newcomers:
-            try:
-                await remove_silent(door, newcomer)
-            except Exception as e:
-                logger.error(f"Failed to remove, will retry: {e}")
-                await self.newcomers.retry(newcomer)
-        await self.newcomers.set_alarm()
+        await self.give_people_to_the_clock()
+
+    async def give_people_to_the_clock(self):
+        """
+        Move the old list if there is one. Updates wait for it.
+        """
+        async with self.lock:
+            if self.has_old_list:
+                await give_to_clock(
+                    self.ctx.storage,
+                    get_clock(self.env),
+                    get_house().main.bot.id,
+                )
+                self.has_old_list = False
 
 
-class Clock(DurableObject):
+class Clock(Schedule, DurableObject):
     """
-    Wakes additions every 10 minutes, there is only one for all bots.
+    The clock of all bots, see clock.py.
 
-    The timers of Cloudflare are only 5 for a whole account on the free plan.
+    There are two such objects. "clock" is the real one, "hand" only does jobs
+    of additions for it: they have their own limit of requests there and do not
+    delay people. The internet can't call them, they have no address. Only
+    Workers of the same Cloudflare account can, if their owner connects them.
     """
 
-    async def start(self):
-        await clock.start(self.ctx.storage)
+    def __init__(self, ctx, env):
+        DurableObject.__init__(self, ctx, env)
+        Schedule.__init__(
+            self, self.ctx.storage, get_house(), self.ask_hand, timeout
+        )
+
+    async def ask_hand(self, names: list[str]) -> list[str]:
+        """
+        Let the other object do jobs.
+        """
+        return list(await get_clock(self.env, "hand").work(names))
+
+    async def work(self, names: list[str]) -> list[str]:
+        """
+        Do jobs, called only for the "hand".
+        """
+        return await do_jobs(self.house, list(names))
 
     async def alarm(self, *args):
-        await clock.tick(self.ctx.storage, wake_additions)
-
-
-async def wake_additions():
-    """
-    Let additions do what they do every 10 minutes.
-    """
-    house = get_house()
-    for addition in house.additions:
-        try:
-            await addition.on_timer(house)
-        except Exception as e:
-            logger.error(f"{type(addition).__name__} failed: {e}")
+        await self.run()
 
 
 class Default(WorkerEntrypoint):
@@ -165,6 +164,7 @@ class Default(WorkerEntrypoint):
 
     async def scheduled(self, controller, env, ctx):
         """
-        Called by a timer of Cloudflare. The configs have none, tests use it.
+        Do all jobs now. A timer of Cloudflare would call it, but the configs
+        have none, only tests use it.
         """
-        await wake_additions()
+        await do_jobs(get_house())

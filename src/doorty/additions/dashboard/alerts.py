@@ -2,15 +2,20 @@
 
 __all__ = (
     "REMINDER_PAUSE",
+    "WEEK_HOUR",
     "alert_owners",
+    "check_limit",
     "check_main_bot",
+    "choose_new",
     "get_webhook",
     "get_webhook_url",
-    "send_alerts",
+    "send_week",
     "write_to",
+    "write_to_owners",
 )
 
 import asyncio
+import json
 import time
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
@@ -31,6 +36,8 @@ MANY_UPDATES = 20
 LIMIT_SHARE = 0.8
 # A group without rights gets a reminder only once in this time
 REMINDER_PAUSE = 3 * 24 * HOUR
+# The summary of the week comes on Monday from this hour, UTC
+WEEK_HOUR = 7
 
 
 async def write_to(house: "House", user_id: int, text: str):
@@ -49,21 +56,34 @@ async def write_to(house: "House", user_id: int, text: str):
     )
 
 
-async def alert_owners(house: "House", name: str, pause: int, text: str):
+async def choose_new(
+    house: "House", names: list[str], pause: int
+) -> list[str]:
     """
-    Write to all owners, but only once in "pause" seconds.
+    Choose what the owners were not told about in the last "pause" seconds.
+
+    It is remembered that they are told now.
     """
-    owners = house.read(DashboardSettings).owners
-    if not owners:
-        return
-    is_time = await house.database.run(
-        "INSERT INTO alerts VALUES (?, unixepoch()) "
+    if not house.read(DashboardSettings).owners:
+        return []
+    rows = await house.database.run(
+        "INSERT INTO alerts SELECT value, unixepoch() FROM json_each(?) WHERE 1 "
         "ON CONFLICT DO UPDATE SET sent_at = excluded.sent_at "
         "WHERE sent_at <= excluded.sent_at - ? RETURNING name",
-        name, pause,
+        json.dumps(names), pause,
     )
-    if not is_time:
-        return
+    return [x["name"] for x in rows]
+
+
+async def write_to_owners(house: "House", names: list[str], text: str) -> bool:
+    """
+    Write one message to all owners about everything that choose_new has chosen.
+
+    Returns:
+        bool: True if Telegram did not answer, so it can be sent again later.
+
+    """
+    owners = house.read(DashboardSettings).owners
     results = await asyncio.gather(
         *(write_to(house, x, text) for x in owners), return_exceptions=True
     )
@@ -74,7 +94,26 @@ async def alert_owners(house: "House", name: str, pause: int, text: str):
         isinstance(x, TEMPORARY_ERRORS) for x in errors
     ):
         # Try again later if Telegram did not answer at all
-        await house.database.run("DELETE FROM alerts WHERE name = ?", name)
+        await house.database.run(
+            "DELETE FROM alerts WHERE name IN (SELECT value FROM json_each(?))",
+            json.dumps(names),
+        )
+        return True
+    return False
+
+
+async def alert_owners(
+    house: "House", name: str, pause: int, text: str
+) -> bool:
+    """
+    Write to all owners, but only once in "pause" seconds.
+
+    Returns:
+        bool: True if Telegram did not answer, so it can be sent again later.
+
+    """
+    names = await choose_new(house, [name], pause)
+    return bool(names) and await write_to_owners(house, names, text)
 
 
 async def get_webhook(house: "House") -> dict | None:
@@ -108,7 +147,8 @@ def get_webhook_url(house: "House", bot_id: int) -> str:
 
 async def check_main_bot(house: "House"):
     """
-    Connect the main bot again if its webhook is lost.
+    Connect the main bot again if its webhook is lost, and write to the owners
+    if updates do not come.
     """
     door = house.main
     info = await door.bot.get_webhook_info()
@@ -119,34 +159,60 @@ async def check_main_bot(house: "House"):
         and info.last_error_date is not None
         and info.last_error_date.timestamp() > time.time() - HOUR
     )
-    if (
-        info.url != get_webhook_url(house, door.bot.id)
-        or not set(UPDATES) <= set(info.allowed_updates or [])
-        or is_refused
-    ):
-        await set_up(door, house.read(DashboardSettings).address)
+    try:
+        if (
+            info.url != get_webhook_url(house, door.bot.id)
+            or not set(UPDATES) <= set(info.allowed_updates or [])
+            or is_refused
+        ):
+            await set_up(door, house.read(DashboardSettings).address)
+    finally:
+        # Also if it can't be connected, then the owners have to know it most
+        waiting = info.pending_update_count
+        if waiting > MANY_UPDATES:
+            await alert_owners(house, "webhook", 6 * HOUR, (
+                "🔌 <b>Telegram can't deliver updates</b>\n"
+                f"{waiting:,} updates are waiting, so newcomers are "
+                "not checked in time."
+            ))
 
 
-async def send_alerts(house: "House", now: datetime | None = None):
+async def check_limit(house: "House"):
     """
-    Look for problems and write about them, called by the timer.
+    Write to the owners when most requests of the day are used.
     """
-    if not house.read(DashboardSettings).owners:
+    settings = house.read(DashboardSettings)
+    limit = settings.request_limit
+    if not limit or not settings.owners:
         return
-    now = now or datetime.now(UTC)
-    webhook = await get_webhook(house)
-    if webhook and webhook["waiting"] > MANY_UPDATES:
-        await alert_owners(house, "webhook", 6 * HOUR, (
-            "🔌 <b>Telegram can't deliver updates</b>\n"
-            f"{webhook['waiting']:,} updates are waiting, so newcomers are "
-            "not checked in time."
+    [today] = await house.database.run(
+        "SELECT date('now') AS day, COALESCE(SUM(requests), 0) AS requests "
+        "FROM stats WHERE day = date('now')"
+    )
+    if today["requests"] >= limit * LIMIT_SHARE:
+        await alert_owners(house, f"limit:{today['day']}", 24 * HOUR, (
+            f"📈 <b>{today['requests'] / limit:.0%} of the free daily limit "
+            "is used</b>\n"
+            "After 100% the bots stop until midnight UTC. A paid Cloudflare "
+            "plan removes this limit."
         ))
 
-    _, [week], [state] = await house.database.batch(
-        (
-            "DELETE FROM alerts WHERE sent_at < unixepoch() - ?",
-            30 * 24 * HOUR,
-        ),
+
+async def send_week(house: "House") -> bool:
+    """
+    Write to the owners on Monday what has happened in the last 7 days.
+
+    Returns:
+        bool: True if Telegram did not answer, so it has to be sent again.
+
+    """
+    now = datetime.fromtimestamp(time.time(), UTC)
+    # A new job starts at once, on any day
+    if now.weekday() != 0 or now.hour < WEEK_HOUR:
+        return False
+    if not house.read(DashboardSettings).owners:
+        return False
+    [week], [state] = await house.database.batch(
         (
             # 7 full days before today
             ('SELECT COALESCE(SUM("joined"), 0) AS joined, '
@@ -156,34 +222,22 @@ async def send_alerts(house: "House", now: datetime | None = None):
              "WHERE day >= date('now', '-7 days') AND day < date('now')"),
         ),
         (
-            ("SELECT date('now') AS day, "
-             "(SELECT COUNT(*) FROM groups) AS groups, "
+            ("SELECT (SELECT COUNT(*) FROM groups) AS groups, "
              "(SELECT COUNT(*) FROM group_state WHERE is_ready = 0) "
-             "AS unguarded, "
-             "(SELECT COALESCE(SUM(requests), 0) FROM stats "
-             "WHERE day = date('now')) AS requests"),
+             "AS unguarded"),
         ),
     )
-    limit = house.read(DashboardSettings).request_limit
-    if limit and state["requests"] >= limit * LIMIT_SHARE:
-        await alert_owners(house, f"limit:{state['day']}", 24 * HOUR, (
-            f"📈 <b>{state['requests'] / limit:.0%} of the free daily limit "
-            "is used</b>\n"
-            "After 100% the bots stop until midnight UTC. A paid Cloudflare "
-            "plan removes this limit."
-        ))
-
-    is_monday_morning = now.weekday() == 0 and now.hour >= 7
-    if is_monday_morning and state["groups"]:
-        lines = [
-            "☕️ <b>Your week</b>",
-            f"{week['joined']:,} knocked, {week['removed']:,} were shown out.",
-            f"{week['added']:,} new groups, {week['gone']:,} left.",
-        ]
-        if state["unguarded"]:
-            lines.append(
-                f"Groups without the right to ban: {state['unguarded']:,}."
-            )
-        await alert_owners(
-            house, f"week:{state['day']}", 24 * HOUR, "\n".join(lines)
+    if not state["groups"]:
+        return False
+    lines = [
+        "☕️ <b>Your week</b>",
+        f"{week['joined']:,} knocked, {week['removed']:,} were shown out.",
+        f"{week['added']:,} new groups, {week['gone']:,} left.",
+    ]
+    if state["unguarded"]:
+        lines.append(
+            f"Groups without the right to ban: {state['unguarded']:,}."
         )
+    return await alert_owners(
+        house, f"week:{now.date()}", 24 * HOUR, "\n".join(lines)
+    )

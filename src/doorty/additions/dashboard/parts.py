@@ -46,6 +46,14 @@ class DashboardPart(ABC):
         """
 
     @abstractmethod
+    async def get_connected(
+        self, house: "House", bot_ids: list[int]
+    ) -> list[int]:
+        """
+        Get which of these bots are still here.
+        """
+
+    @abstractmethod
     async def block(self, house: "House", target: str) -> bool:
         """
         Block what the owner of the service typed, False if it is unknown.

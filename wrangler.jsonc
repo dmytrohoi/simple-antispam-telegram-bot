@@ -9,8 +9,21 @@
   "workers_dev": true,
   "preview_urls": false,
   "d1_databases": [{ "binding": "DB", "database_name": "doorty", "migrations_dir": "src/doorty/migrations" }],
-  "durable_objects": { "bindings": [{ "name": "GUARD", "class_name": "GroupGuard" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GroupGuard"] }],
+  // One object for each group, and one clock for all of them. Nobody can call
+  // them from the internet
+  "durable_objects": {
+    "bindings": [
+      { "name": "GUARD", "class_name": "GroupGuard" },
+      { "name": "CLOCK", "class_name": "Clock" }
+    ],
+    // After a deploy all objects start again with the new code. Else a busy one
+    // keeps the old code for 5 minutes and does not understand the others
+    "code_update_strategy": { "mode": "immediate" }
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["GroupGuard"] },
+    { "tag": "v2", "new_sqlite_classes": ["Clock"] }
+  ],
   "ratelimits": [{ "name": "VISIT_LIMIT", "namespace_id": "4201", "simple": { "limit": 20, "period": 60 } }],
   // Keep them like this, addresses of requests to Telegram have bot tokens
   "observability": {

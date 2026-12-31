@@ -81,7 +81,7 @@ Open `.env.public`. Git ignores this file, and your usual `.env` is not touched.
 uv run python -m doorty deploy --public
 ```
 
-It creates a separate database and checks the settings before it sends anything. Answer `y` when it asks about the tables. Then open `/connect` on your address once: it connects the bot and starts the clock that wakes it every 10 minutes.
+It creates a separate database and checks the settings before it sends anything. Answer `y` when it asks about the tables. Then open `/connect` on your address once: it connects the bot and starts its clock. The clock checks the connection every 10 minutes and saves the numbers once a minute.
 
 > [!TIP]
 > **It works if** you can sign in on the page, and the bot answers `/start` in a private chat.
@@ -134,6 +134,8 @@ uv run python -m doorty deploy --public
 Then open `/connect` once, like after the first deploy. It also sets the **Dashboard** button.
 
 Groups, connected bots and numbers stay.
+
+If you have set `doorty_default_settings__additional_delay_for_permissions`, leave at least `2` there. A removal can come a minute later, and the mute has to last until then.
 
 ## Numbers on the site
 

@@ -22,16 +22,16 @@ from cryptography.hazmat.primitives.hashes import SHA256
 
 from doorty.additions.dashboard.login import get_hash
 from doorty.bot import doorty
-from doorty.cloudflare.newcomers import DurableNewcomers
-from doorty.modules.bot.remove_silent import remove_silent
+from doorty.cloudflare.clock import do_jobs
+from doorty.cloudflare.newcomers import ClockNewcomers
 from doorty.web import Request, Web, answer
 
 from .conftest import (
     ADMIN,
     CHAT,
     USER,
+    FakeClock,
     FakeHouse,
-    FakeStorage,
     FakeTelegram,
     admin,
     left,
@@ -130,7 +130,7 @@ class FakeWeb(Web):
 
     def __init__(self):
         self.house = None
-        self.newcomers = {}
+        self.clock = None
         self.limits = {}
         self.attempts = Counter()
         # Codes of Telegram Login that are not used yet
@@ -147,15 +147,11 @@ class FakeWeb(Web):
             raise OSError
         self.timer_starts += 1
 
-    def get_newcomers(self, bot_id, chat_id):
-        return self.newcomers.setdefault(
-            (bot_id, chat_id), DurableNewcomers(FakeStorage())
-        )
-
     async def send_to_group(self, bot_id, chat_id, update):
         if door := await self.house.find_door(bot_id):
-            door = replace(door, newcomers=self.get_newcomers(bot_id, chat_id))
+            door = replace(door, newcomers=ClockNewcomers(self.clock, bot_id))
             await doorty.feed(door, t.Update.model_validate_json(update))
+            await self.clock.tell_additions()
 
     async def is_too_often(self, limit, key):
         self.attempts[limit, key] += 1
@@ -355,6 +351,7 @@ class World:
         self.web = FakeWeb()
         self.house = FakeHouse(self.telegram, web=self.web)
         self.web.house = self.house
+        self.web.clock = FakeClock(self.house)
         self.update_id = 0
         self.sql = self.house.database.run
         self.telegram.usernames[555000] = "own_bot"
@@ -378,9 +375,9 @@ class World:
     async def sign_in(self, user):
         return await Browser(self, user).sign_in()
 
-    async def timer(self):
-        for addition in self.house.additions:
-            await addition.on_timer(self.house)
+    async def timer(self, *names):
+        """The time of jobs has come, of all if there are no names."""
+        return await do_jobs(self.house, names or None)
 
     # ---- what Telegram sends
 
@@ -468,11 +465,10 @@ class World:
 
     async def timeout(self, user=USER, chat=CHAT, bot_id=MAIN):
         """The time of the person is over."""
-        newcomers = self.web.get_newcomers(bot_id, chat.id)
-        newcomer = await newcomers.get(chat.id, user.id)
-        await newcomers.save(newcomer, 0)
-        door = await self.house.find_door(bot_id)
-        await remove_silent(replace(door, newcomers=newcomers), newcomer)
+        clock = self.web.clock
+        newcomers = clock.schedule._get_people(bot_id)
+        await newcomers.save(await newcomers.get(chat.id, user.id), -1)
+        await clock.ring()
 
     # ---- other things
 

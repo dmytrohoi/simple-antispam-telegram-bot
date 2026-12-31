@@ -7,9 +7,9 @@ Numbers of days and the list of last events, without people.
 
 __all__ = (
     "DAYS",
+    "RAID_SIZE",
     "add_event",
     "count",
-    "count_join",
     "count_request",
     "delete_old",
     "get_days",
@@ -17,6 +17,7 @@ __all__ = (
     "get_numbers",
     "get_public_numbers",
     "get_today",
+    "save_newcomers",
     "save_update_time",
     "to_bool",
 )
@@ -24,7 +25,11 @@ __all__ = (
 import json
 import random
 import time
+from collections import defaultdict
+from collections.abc import Sequence
 from typing import TYPE_CHECKING
+
+from doorty.additions import NewcomerEvent
 
 if TYPE_CHECKING:
     from doorty.house import House
@@ -46,6 +51,8 @@ EVENTS_DAYS = 7
 YEAR = 365
 # One request of so many is saved, as so many requests at once
 SAMPLE = 50
+# So many newcomers in 5 minutes look like a raid
+RAID_SIZE = 20
 RAID_TIME = 5 * 60  # seconds
 # How exact the time of the last update of a bot is
 UPDATE_TIME = 10 * 60
@@ -94,22 +101,112 @@ def add_event(name: str, bot_id: int, chat_id: int) -> tuple:
     )
 
 
-def count_join(bot_id: int, chat_id: int) -> tuple:
-    """
-    Count how many people have come to a group in the last 5 minutes.
-    """
-    is_new = f"raid_since <= unixepoch() - {RAID_TIME}"
-    return (
-        ("INSERT INTO group_state (bot_id, chat_id, raid_since, raid_joins) "
-         "SELECT bot_id, chat_id, unixepoch(), 1 FROM groups "
-         "WHERE bot_id = ? AND chat_id = ? "
-         "ON CONFLICT DO UPDATE SET "
-         f"raid_joins = IIF({is_new}, 0, raid_joins) + 1, "
-         f"raid_since = IIF({is_new}, excluded.raid_since, raid_since) "
-         "RETURNING raid_joins"),
-        bot_id, chat_id,
-    )
+# ---- events of newcomers, many of them together
 
+# Their list as a table, "?" is JSON
+NEWCOMERS = (
+    "SELECT key, value ->> 0 AS time, value ->> 1 AS bot_id, "
+    "value ->> 2 AS chat_id, value ->> 3 AS name FROM json_each(?)"
+)
+# Only in groups that the bot knows. A group could be removed meanwhile, then
+# nothing about it may come back
+KNOWN = f"({NEWCOMERS}) CROSS JOIN groups USING (bot_id, chat_id)"
+NAMES = ", ".join(f'"{x}"' for x in GROUP_COUNTERS)
+NUMBERS = ", ".join(f"SUM(name = '{x}')" for x in GROUP_COUNTERS)
+# It needs WHERE before it, or SQLite takes ON for a part of a join
+ADD = "ON CONFLICT DO UPDATE SET " + ", ".join(
+    f'"{x}" = "{x}" + excluded."{x}"' for x in GROUP_COUNTERS
+)
+
+# Groups where somebody has joined: the last raid, and the times of the last
+# joins before. They are in the list of events already, so nothing has to be
+# written to count people. "?" is JSON with IDs of bots and groups
+LAST_JOINS = (
+    "SELECT g.bot_id, g.chat_id, "
+    # The first versions counted joins in the same columns, and fewer were no
+    # raid
+    f"IIF(raid_joins < {RAID_SIZE}, 0, raid_since) AS last_raid, ("
+    "SELECT json_group_array(time) FROM (SELECT time FROM events "
+    "WHERE bot_id = g.bot_id AND chat_id = g.chat_id AND name = 'joined' "
+    f"ORDER BY id DESC LIMIT {RAID_SIZE - 1})) AS times "
+    "FROM json_each(?) AS asked CROSS JOIN groups AS g "
+    "ON g.bot_id = asked.value ->> 0 AND g.chat_id = asked.value ->> 1 "
+    "LEFT JOIN group_state USING (bot_id, chat_id)"
+)
+
+SAVE_NEWCOMERS = (
+    # A day of a bot
+    (f"INSERT INTO stats (day, bot_id, {NAMES}) "
+     f"SELECT date(time, 'unixepoch'), bot_id, {NUMBERS} FROM ({NEWCOMERS}) "
+     f"WHERE 1 GROUP BY 1, 2 {ADD}"),
+    # All bots for all time
+    (f"INSERT INTO stats (day, bot_id, {NAMES}) "
+     f"SELECT '', 0, {NUMBERS} FROM ({NEWCOMERS}) "
+     f"WHERE 1 GROUP BY 1, 2 {ADD}"),
+    # A day of a group
+    (f"INSERT INTO group_stats (bot_id, chat_id, day, {NAMES}) "
+     f"SELECT bot_id, chat_id, date(time, 'unixepoch'), {NUMBERS} "
+     f"FROM {KNOWN} WHERE 1 GROUP BY 1, 2, 3 {ADD}"),
+    # The list of last events
+    ("INSERT INTO events (time, bot_id, chat_id, name) "
+     f"SELECT time, bot_id, chat_id, name FROM {KNOWN} ORDER BY key"),
+    # Raids that are noticed now
+    ("INSERT INTO group_state (bot_id, chat_id, raid_since, raid_joins) "
+     f"SELECT bot_id, chat_id, time, {RAID_SIZE} FROM {KNOWN} "
+     "WHERE name = 'raid' ON CONFLICT DO UPDATE SET "
+     "raid_since = excluded.raid_since, raid_joins = excluded.raid_joins"),
+)
+
+
+async def save_newcomers(
+    house: "House", events: Sequence[NewcomerEvent]
+) -> list[NewcomerEvent]:
+    """
+    Save events of newcomers of all bots, in one transaction.
+
+    Cloudflare limits how many rows can be written in a day. So all events of a
+    day change one row of the bot and one row of the group, and the number of
+    statements is always the same.
+
+    Returns:
+        list[NewcomerEvent]: Raids that have begun, they are events too.
+
+    """
+    raids = await find_raids(house, events)
+    text = json.dumps([*events, *raids])
+    await house.database.batch(*((sql, text) for sql in SAVE_NEWCOMERS))
+    return raids
+
+
+async def find_raids(
+    house: "House", events: Sequence[NewcomerEvent]
+) -> list[NewcomerEvent]:
+    """
+    Find groups where many people have joined in a short time.
+
+    A raid is noticed only once in this time.
+    """
+    joins = defaultdict(list)
+    for event in events:
+        if event.name == "joined":
+            joins[event.bot_id, event.chat_id].append(event.time)
+    if not joins:
+        return []
+    raids = []
+    for row in await house.database.run(LAST_JOINS, json.dumps([*joins])):
+        group = row["bot_id"], row["chat_id"]
+        last_raid = row["last_raid"] or 0
+        # After an error events of many hours can come together, so it is not
+        # enough to look at the last people
+        times = sorted([*json.loads(row["times"]), *joins[group]])
+        for first, last in zip(times, times[RAID_SIZE - 1:], strict=False):
+            if last - first < RAID_TIME <= last - last_raid:
+                raids.append(NewcomerEvent(last, *group, "raid"))
+                last_raid = last
+    return raids
+
+
+# ---- requests
 
 # When this copy of the Worker has saved the time of the last update of a bot
 saved_at: dict[int, float] = {}
@@ -150,7 +247,8 @@ async def count_request(
 
 async def delete_old(house: "House"):
     """
-    Forget old numbers, events and people who have not signed in for a year.
+    Forget old numbers, events, messages to the owners, and people who have not
+    signed in for a year.
     """
     await house.database.batch(
         (
@@ -168,6 +266,10 @@ async def delete_old(house: "House"):
         (
             "DELETE FROM users WHERE last_login_at < unixepoch() - ?",
             YEAR * 24 * 60 * 60,
+        ),
+        (
+            "DELETE FROM alerts WHERE sent_at < unixepoch() - ?",
+            MONTH * 24 * 60 * 60,
         ),
     )
 
@@ -258,10 +360,13 @@ async def get_events(
         where += " AND chat_id = ?"
         values.append(chat_id)
     return await house.database.run(
-        "SELECT time, events.name, bot_id, chat_id, title "
-        "FROM events LEFT JOIN groups USING (bot_id, chat_id) "
-        f"WHERE {where} ORDER BY events.id DESC LIMIT ?",
-        *values, limit,
+        "SELECT time, found.name, bot_id, chat_id, title FROM ("
+        # Newcomers are saved up to a minute later than others, so the order of
+        # IDs is a bit different. To sort all events by time would read them all
+        f"SELECT * FROM events WHERE {where} ORDER BY id DESC LIMIT ?"
+        ") AS found LEFT JOIN groups USING (bot_id, chat_id) "
+        "ORDER BY time DESC, found.id DESC LIMIT ?",
+        *values, limit * 4, limit,
     )
 
 

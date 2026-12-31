@@ -1,7 +1,16 @@
-__all__ = ("Addition", "GroupEvent")
+__all__ = (
+    "NEWCOMER_EVENTS",
+    "Addition",
+    "GroupEvent",
+    "Job",
+    "NewcomerEvent",
+)
 
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, ClassVar, Literal
+from typing import TYPE_CHECKING, ClassVar, Literal, NamedTuple
+
+from loguru import logger
 
 if TYPE_CHECKING:
     from aiogram.types import InlineKeyboardButton, MenuButtonWebApp
@@ -10,6 +19,10 @@ if TYPE_CHECKING:
     from doorty.door import Door
     from doorty.house import House
     from doorty.web import Request, Response
+
+# Everybody who joins has one more of them at the end. On Cloudflare additions
+# get these events together, see Addition.on_events
+NEWCOMER_EVENTS = ("joined", "confirmed", "left", "removed", "banned", "failed")
 
 
 @dataclass(frozen=True)
@@ -49,6 +62,59 @@ class GroupEvent:
     new_chat_id: int | None = None
 
 
+class NewcomerEvent(NamedTuple):
+    """
+    What happened to a newcomer, without the person.
+
+    Attributes:
+        time: When it happened, Unix time.
+        bot_id: The bot that guards the group.
+        chat_id: The ID of the group.
+        name: One of NEWCOMER_EVENTS.
+
+    """
+
+    time: int
+    bot_id: int
+    chat_id: int
+    name: str
+
+
+@dataclass(frozen=True)
+class Job:
+    """
+    Work that starts again and again.
+
+    Attributes:
+        name: The clock remembers the next time by this name, so it is
+            different for every job of all additions.
+        run: The work. It returns True if something is left to do, then it
+            starts again soon, and not after the whole period. It is the same
+            after an error, and if it needs more than 30 seconds: so do only
+            a part of a long work.
+        period: Seconds between two starts.
+        offset: Seconds from the beginning of a period to the start. Days
+            begin at midnight UTC, weeks on Thursday, like Unix time.
+
+    """
+
+    name: str
+    run: "Callable[[House], Awaitable[bool | None]]"
+    period: int
+    offset: int = 0
+
+    def __post_init__(self):
+        if self.period < 1:
+            raise ValueError(f"{self.name} needs a period")
+
+    def get_next(self, now: float) -> int:
+        """
+        Get the next time to start, later than now.
+        """
+        number = (int(now) - self.offset) // self.period + 1
+        return number * self.period + self.offset
+
+
 class Addition:
     """
     Something that can be applied to the base bot, see doorty/bot.py.
@@ -69,6 +135,34 @@ class Addition:
         """
         Called after something has happened in a group.
         """
+
+    async def on_events(
+        self, house: "House", events: "Sequence[NewcomerEvent]"
+    ):
+        """
+        Called with everything that has happened to newcomers of all bots since
+        the last time, usually once a minute. Only on Cloudflare: your own
+        server calls on_event at once.
+
+        Without a change it calls on_event for each of them, and gets only a few
+        in a run. The door does not have the list of people there. Replace it if
+        events can be saved or sent together: that is faster, and Cloudflare
+        limits how much a bot can write. After an error the same events come
+        again. After 45 seconds they do not, nobody knows then what is done.
+        """
+        doors = {}
+        for event in events:
+            bot_id = event.bot_id
+            try:
+                if bot_id not in doors:
+                    doors[bot_id] = await house.find_door(bot_id)
+                if door := doors[bot_id]:
+                    await self.on_event(
+                        door, GroupEvent(event.name, event.chat_id)
+                    )
+            except Exception as e:
+                # Only this one is lost, the others must not come twice
+                logger.error(f"{type(self).__name__} failed: {e}")
 
     async def is_blocked(self, house: "House", chat_id: int) -> bool:
         """
@@ -117,10 +211,11 @@ class Addition:
         Answer a request, None if the address is not from this addition.
         """
 
-    async def on_timer(self, house: "House"):
+    def get_jobs(self) -> "Sequence[Job]":
         """
-        Called every 10 minutes.
+        Get work that starts again and again.
         """
+        return ()
 
     async def count_request(
         self, house: "House", bot_id: int | None, chat_id: int | None

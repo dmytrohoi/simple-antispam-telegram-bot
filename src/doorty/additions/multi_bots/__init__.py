@@ -11,6 +11,7 @@ __all__ = ("MultiBots",)
 
 import hashlib
 import hmac
+import json
 import re
 from typing import TYPE_CHECKING
 
@@ -125,6 +126,16 @@ class MultiBots(Addition, DashboardPart):
             limit, offset,
         )
         return [{**x, "is_working": bool(x["is_working"])} for x in rows]
+
+    async def get_connected(
+        self, house: "House", bot_ids: list[int]
+    ) -> list[int]:
+        rows = await house.database.run(
+            "SELECT bot_id FROM own_bots "
+            "WHERE bot_id IN (SELECT value FROM json_each(?))",
+            json.dumps(bot_ids),
+        )
+        return [x["bot_id"] for x in rows]
 
     async def block(self, house: "House", target: str) -> bool:
         is_name = re.fullmatch(r"@\w{3,32}", target, re.ASCII) is not None

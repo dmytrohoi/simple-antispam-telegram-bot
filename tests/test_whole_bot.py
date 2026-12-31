@@ -416,6 +416,8 @@ def program(request, tmp_path):
         port,
         lambda: telegram.of("setWebhook")[-1]["secret_token"],
     )
+    # The clock of Cloudflare rings once a minute, so it can be the next time
+    program.last_removal = 75 if request.param is start_server else 130
     try:
         # Your own server connects at start, Cloudflare when the page is opened
         status, text = wait_for(program.visit, 120)
@@ -470,6 +472,9 @@ def test_story(program):
     telegram.errors["editMessageText"] = 400
     program.press(OWNER, "settings:open:")
     telegram.errors.clear()
+
+    # Or one that this version of the bot does not know yet
+    program.change_member(person(10), left, {"status": "new"})
 
     # But it has to if Telegram itself did not work. Your own server answers
     # before it handles the update, so there it can't ask to repeat it
@@ -526,10 +531,11 @@ def test_story(program):
     # The timer
     assert telegram.of("banChatMember") == telegram.of("unbanChatMember") == []
     count = len(telegram.of("editMessageText"))
-    [banned] = wait_for(lambda: telegram.of("banChatMember"), 90)
-    assert 55 < time.time() - joined_at < 75
+    [banned] = wait_for(lambda: telegram.of("banChatMember"), 140)
+    assert 55 < time.time() - joined_at < program.last_removal
     assert (banned["chat_id"], banned["user_id"]) == (str(GROUP["id"]), "6")
-    [removed] = wait_for(lambda: telegram.of("unbanChatMember"), 10)
+    # On Cloudflare the clock rings once a minute, so it can be the next time
+    [removed] = wait_for(lambda: telegram.of("unbanChatMember"), 75)
     assert removed["user_id"] == "7"
     wait_for(lambda: len(telegram.of("editMessageText")) == count + 2, 5)
     assert "kicked" in telegram.of("editMessageText")[-1]["text"]
@@ -553,3 +559,7 @@ def test_story(program):
     if "doorty" in program.process.args:
         assert program.process.returncode == 0
         assert "Bot stopped" in log
+    else:
+        # Names of people can't be there too
+        assert "Update skipped" in log
+        assert person(10)["first_name"] not in log

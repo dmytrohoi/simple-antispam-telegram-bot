@@ -10,6 +10,8 @@ from workers import fetch, import_from_javascript
 
 from doorty.web import Web
 
+from .clock import get_clock
+
 # The names in the Web Crypto API
 ALGORITHMS = {
     "RS256": {"name": "RSASSA-PKCS1-v1_5", "hash": "SHA-256"},
@@ -42,7 +44,7 @@ class WorkerWeb(Web):
         await guard.handle(bot_id, update)
 
     async def start_timer(self):
-        await self.env.CLOCK.getByName("clock").start()
+        await get_clock(self.env).wake()
 
     async def is_too_often(self, limit: str, key: str) -> bool:
         binding = getattr(self.env, self.LIMITS[limit])

@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from loguru import logger
 
-from doorty.additions import GroupEvent
+from doorty.additions import NEWCOMER_EVENTS, GroupEvent
 from doorty.config import EVERYONE
 from doorty.modules.groups import Groups
 
@@ -75,6 +75,8 @@ class Door:
         """
         Tell additions what happened. Their errors never stop the bot.
         """
+        if name in NEWCOMER_EVENTS and self.newcomers.tells:
+            return
         event = GroupEvent(name, chat_id, **details)
         for addition in self.house.additions:
             try:

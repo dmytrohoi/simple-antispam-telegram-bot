@@ -9,7 +9,6 @@ from aiogram.exceptions import (
     TelegramServerError,
 )
 
-from doorty.modules.bot.remove_silent import remove_silent
 from doorty.modules.groups import GroupSettingsUpdate
 from doorty.modules.newcomers import Newcomer
 
@@ -272,6 +271,53 @@ async def test_temporary_error_is_retried(env, method):
     assert await env.waiting()
 
 
+def during(env, monkeypatch, name, action):
+    """Something happens before the bot has the answer of Telegram."""
+    make_request = env.telegram.make_request
+
+    async def request(bot, method, timeout=None):
+        if type(method).__name__ == name:
+            await action()
+        return await make_request(bot, method, timeout)
+
+    monkeypatch.setattr(env.telegram, "make_request", request)
+
+
+@pytest.mark.parametrize(
+    ("method", "is_refused", "result"),
+    [
+        ("GetChatMember", True, "failed"),
+        ("UnbanChatMember", False, "removed"),
+        ("UnbanChatMember", True, "failed"),
+    ],
+)
+async def test_who_comes_again_during_the_removal_waits_again(
+    env, monkeypatch, method, is_refused, result
+):
+    await join(env)
+    env.telegram.members[USER.id] = restricted()
+    if is_refused:
+        env.telegram.errors[method] = TelegramBadRequest
+    again = Newcomer(CHAT.id, USER.id, joined_at=5)
+    during(
+        env, monkeypatch, method, lambda: env.newcomers.start(again, 5)
+    )
+    await env.timeout()
+    assert method in env.telegram.names
+    assert await env.waiting() == again
+    assert env.events.names[-1] == result
+
+
+async def test_button_for_somebody_who_has_left_is_deleted(env, monkeypatch):
+    during(
+        env, monkeypatch, "SendMessage",
+        lambda: env.newcomers.take(CHAT.id, USER.id),
+    )
+    await join(env)
+    assert env.telegram.names[-1] == "DeleteMessage"
+    assert not await env.waiting()
+
+
 async def test_already_gone(env):
     await join(env)
     env.telegram.members[USER.id] = restricted(False)
@@ -311,11 +357,11 @@ async def test_press_during_the_removal(env):
     async def slow(bot, method, timeout=None):
         answer = await get_chat_member(bot, method, timeout)
         if type(method).__name__ == "GetChatMember":
-            await env.door.newcomers.forget(CHAT.id, USER.id)
+            await env.newcomers.forget(CHAT.id, USER.id)
         return answer
 
     env.telegram.make_request = slow
-    await remove_silent(env.door, newcomer)
+    await env.remove(newcomer)
     assert "UnbanChatMember" not in env.telegram.names
     assert "BanChatMember" not in env.telegram.names
 
@@ -352,7 +398,7 @@ async def test_join_that_stopped_before_the_button(env):
     # The bot was stopped after it had saved the person
     date = datetime.now(UTC)
     newcomer = Newcomer(CHAT.id, USER.id, joined_at=int(date.timestamp()))
-    await env.door.newcomers.save(newcomer, 5)
+    await env.newcomers.save(newcomer, 5)
     await env.change_member(left(), member(), date=date)
     assert env.telegram.names == ["RestrictChatMember", "SendMessage"]
     assert (await env.waiting()).message_id
@@ -379,20 +425,22 @@ async def test_new_administrator_is_not_removed(env):
     await env.timeout()
     assert env.telegram.names == ["GetChatMember", "DeleteMessage"]
     assert not await env.waiting()
+    # They have not left
+    assert env.events.names == []
 
 
 async def test_time_that_started_again_during_the_removal(env):
     # The button was sent late, when the first time was already over
-    await env.door.newcomers.save(Newcomer(CHAT.id, USER.id), 0)
+    await env.newcomers.save(Newcomer(CHAT.id, USER.id), 0)
     env.telegram.members[USER.id] = restricted()
     request = env.telegram.make_request
 
     async def slow(bot, method, timeout=None):
-        await env.door.newcomers.save(Newcomer(CHAT.id, USER.id, 77), 5)
+        await env.newcomers.save(Newcomer(CHAT.id, USER.id, 77), 5)
         return await request(bot, method, timeout)
 
     env.telegram.make_request = slow
-    await remove_silent(env.door, Newcomer(CHAT.id, USER.id))
+    await env.remove(Newcomer(CHAT.id, USER.id))
     assert env.telegram.names == ["GetChatMember"]
     assert (await env.waiting()).message_id == 77
 

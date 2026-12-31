@@ -254,7 +254,8 @@ async def test_sessions_end(world):
     await other.get("me")
     await world.sql("UPDATE sessions SET expires_at = unixepoch()")
     assert await other.refused("GET", "me") == (401, "signed_out")
-    await world.timer()
+    # Not once a day: PRIVACY.md promises that sign-ins are kept for 12 hours
+    await world.timer("dashboard.connection")
     assert await world.sql("SELECT * FROM sessions") == []
 
 
@@ -360,7 +361,9 @@ async def test_only_our_page_signs_in_inside_telegram(world):
 
 
 async def test_old_data_does_not_make_a_new_sign_in(world):
-    launch = world.make_launch(ADMIN, auth_date=str(NOW - 590))
+    # Not NOW: the file can be loaded long before this test begins
+    now = int(datetime.now(UTC).timestamp())
+    launch = world.make_launch(ADMIN, auth_date=str(now - 590))
     for _ in range(2):
         session = await sign_in_inside(world, ADMIN, launch=launch)
     header = {"authorization": f"Bearer {session}"}
@@ -372,7 +375,7 @@ async def test_old_data_does_not_make_a_new_sign_in(world):
     assert me["can_change_bots"] is False
     # Data from a clock that is a bit ahead is not "fresh" for longer
     session = await sign_in_inside(
-        world, ADMIN, launch=world.make_launch(ADMIN, auth_date=str(NOW + 25))
+        world, ADMIN, launch=world.make_launch(ADMIN, auth_date=str(now + 25))
     )
     [row] = await world.sql("SELECT max(created_at) AS last FROM sessions")
     assert row["last"] <= int(datetime.now(UTC).timestamp())
@@ -1430,7 +1433,8 @@ async def test_the_main_bot_connects_itself(world):
 
     async def is_connected():
         world.telegram.log.clear()
-        await world.timer()
+        await world.timer("dashboard.connection")
+        assert len(world.telegram.of("GetWebhookInfo")) == 1
         return bool(world.telegram.of("SetWebhook"))
 
     assert not await is_connected()
@@ -1480,11 +1484,14 @@ async def old_group(world):
 async def test_old_groups_appear(world, old_group):
     browser = await world.sign_in(OWNER)
     assert (await browser.get("groups"))["groups"] == []
-    await world.timer()
+    # Other jobs do not ask about groups
+    await world.timer("dashboard.connection", "dashboard.cleaning")
+    assert not world.telegram.of("GetChatAdministrators")
+    assert await world.timer("dashboard.groups") == []
     [group] = (await browser.get("groups"))["groups"]
     assert (group["title"], group["is_ready"]) == ("Old", True)
     world.telegram.log.clear()
-    await world.timer()
+    await world.timer("dashboard.groups")
     assert not world.telegram.of("GetChatAdministrators")
 
 
@@ -1495,9 +1502,11 @@ async def test_old_groups_appear(world, old_group):
 async def test_old_group_after_an_error(world, old_group, error, states):
     """It is asked again only if the error can pass by itself."""
     world.telegram.errors["GetChatAdministrators"] = error
-    await world.timer()
+    unfinished = await world.timer("dashboard.groups")
     rows = await world.sql("SELECT is_ready FROM group_state")
     assert [x["is_ready"] for x in rows] == states
+    # Then the job starts again soon, and not in an hour
+    assert unfinished == ([] if states else ["dashboard.groups"])
 
 
 async def test_old_group_after_an_error_of_the_database(
@@ -1507,18 +1516,25 @@ async def test_old_group_after_an_error_of_the_database(
         raise RuntimeError("D1")
 
     monkeypatch.setattr(world.house, "find_door", fail)
-    await world.timer()
+    assert await world.timer("dashboard.groups") == ["dashboard.groups"]
     assert await world.sql("SELECT is_ready FROM group_state") == []
     monkeypatch.undo()
 
 
-async def test_many_old_groups(world):
+@pytest.mark.parametrize(
+    ("bot_id", "asked"),
+    # Nobody can ask about groups of a bot that is not here any more. They stay
+    # in the list, so the job must not start again and again because of them
+    [(MAIN, [10, 12]), (555000, [0, 0])],
+)
+async def test_many_old_groups(world, bot_id, asked):
     for i in range(12):
         await world.sql(
             "INSERT INTO groups (bot_id, chat_id, title) VALUES (?, ?, '')",
-            MAIN, -1000 - i,
+            bot_id, -1000 - i,
         )
-    await world.timer()
-    assert len(world.telegram.of("GetChatAdministrators")) == 10
-    await world.timer()
-    assert len(world.telegram.of("GetChatAdministrators")) == 12
+    unfinished = await world.timer("dashboard.groups")
+    assert unfinished == (["dashboard.groups"] if asked[0] else [])
+    assert len(world.telegram.of("GetChatAdministrators")) == asked[0]
+    assert await world.timer("dashboard.groups") == []
+    assert len(world.telegram.of("GetChatAdministrators")) == asked[1]

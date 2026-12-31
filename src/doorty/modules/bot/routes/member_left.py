@@ -42,12 +42,11 @@ async def member_left_handler(
         logger.info("Removed by this bot, kick job does the cleanup")
         return
 
-    newcomer = await door.newcomers.get(chat_id, user_id)
+    newcomer = await door.newcomers.take(chat_id, user_id, "left")
     if not newcomer:
         logger.info("The person did not wait, skipping...")
         return
 
-    await door.newcomers.forget(chat_id, user_id)
     await door.tell("left", chat_id)
 
     message_id = newcomer.message_id

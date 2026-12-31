@@ -68,6 +68,7 @@ Add the bot to your group, then make it an **administrator** with the **Ban user
 | **Messages** | The free plan has 100,000 requests a day, for all Workers of your account together. **Every message in your groups is one request**, because Telegram sends all of them to an administrator. It is about 70 messages every minute, all day |
 | **After the limit** | The bot stops until midnight UTC. New people are not muted and get no button. Telegram tries again later, but some of them can stay unchecked |
 | **More messages** | The [paid plan](https://developers.cloudflare.com/workers/platform/pricing/) costs from $5 a month, with 10 million requests a month included |
+| **Time** | The clock of the bot rings once a minute, because every ring is counted by Cloudflare. A silent person can stay up to a minute longer than you have chosen. If hundreds of them come at once, the last ones stay a bit longer. If Telegram does not answer, the clock tries again after 1, 2, 4, 8 and then every 16 minutes |
 | **Basic groups** | New members can write before they press the button. Telegram mutes people only in supergroups. It is the same on your own server |
 
 To see how many requests you use, open **Workers & Pages** → **doorty** → **Metrics** in Cloudflare.
@@ -90,6 +91,8 @@ uv run python -m doorty deploy
 ```
 
 Then open the address of the bot again. Settings of your groups stay.
+
+If you have set `doorty_default_settings__additional_delay_for_permissions`, leave at least `2` there. A removal can come a minute later, and the mute has to last until then.
 
 ## Move to your server, or delete
 

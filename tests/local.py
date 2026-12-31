@@ -50,7 +50,7 @@ HELP = """What the fake Telegram can do. Open the address or use curl:
 /control/remove?bot=ID&chat=-1009       the bot is removed from the group
 /control/revoke?bot=ID                  the token is replaced in @BotFather
 /control/fail?method=getMe&code=502     Telegram answers with an error
-/control/tick                           the timer, every 10 minutes for real
+/control/tick                           do all jobs of the clock now
 /control/calls?method=sendMessage       the last requests of the bots
 """
 

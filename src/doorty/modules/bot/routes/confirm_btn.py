@@ -137,8 +137,7 @@ async def confirm_btn_click_handler(
         return
 
     # Forgotten before any other request, so the timer can't remove the person
-    newcomer = await door.newcomers.get(chat_id, user_id)
-    await door.newcomers.forget(chat_id, user_id)
+    newcomer = await door.newcomers.take(chat_id, user_id, "confirmed")
     mute_end = newcomer.mute_end if newcomer else None
 
     try:

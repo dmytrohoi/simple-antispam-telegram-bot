@@ -11,7 +11,7 @@ from doorty.utils.telegram_errors import TEMPORARY_ERRORS
 
 if TYPE_CHECKING:
     from doorty.door import Door
-    from doorty.modules.newcomers import Newcomer
+    from doorty.modules.newcomers import Newcomer, NewcomerList
 
 # Basic groups have IDs above this value
 MAX_SUPERGROUP_ID = -1_000_000_000_000
@@ -25,11 +25,12 @@ async def remove_silent(door: "Door", newcomer: "Newcomer"):
     error of Telegram the timer of the platform calls it again.
 
     Args:
-        door (Door): The bot and its storages.
+        door (Door): The bot and its storages, with the list itself.
         newcomer (Newcomer): The person.
 
     """
     bot = door.bot
+    newcomers: NewcomerList = door.newcomers  # type: ignore
     chat_id, user_id = newcomer.chat_id, newcomer.user_id
     message_id = newcomer.message_id
     group = await door.groups.get(chat_id)
@@ -45,17 +46,17 @@ async def remove_silent(door: "Door", newcomer: "Newcomer"):
             f"Error getting chat member {user_id}, will retry: "
             f"{get_chat_member_exc}"
         )
-        await door.newcomers.retry(newcomer)
+        await newcomers.retry(newcomer)
         return
     except Exception as get_chat_member_exc:
         logger.error(
             f"Failed to get chat member {user_id}: {get_chat_member_exc}"
         )
-        await door.newcomers.forget(chat_id, user_id)
+        await newcomers.finish(newcomer, "failed")
         await door.tell("failed", chat_id)
         return
 
-    if not await door.newcomers.is_waiting(newcomer):
+    if not await newcomers.is_time_over(newcomer):
         logger.info(f"User {user_id} does not wait with this timer now")
         return
 
@@ -67,7 +68,7 @@ async def remove_silent(door: "Door", newcomer: "Newcomer"):
     is_gone = not is_chat_member(chat_member)
     if is_limited_by_admin or is_gone or isinstance(chat_member, ADMINS):
         logger.info(f"User {user_id} left, is limited or is an admin now")
-        await door.newcomers.forget(chat_id, user_id)
+        await newcomers.finish(newcomer, "left" if is_gone else None)
         if is_gone:
             await door.tell("left", chat_id)
         if message_id is None:
@@ -102,11 +103,11 @@ async def remove_silent(door: "Door", newcomer: "Newcomer"):
         logger.warning(
             f"Error kicking user {user_id}, will retry: {kick_user_exc}"
         )
-        await door.newcomers.retry(newcomer)
+        await newcomers.retry(newcomer)
         return
     except Exception as kick_user_exc:
         logger.error(f"Failed to kick user {user_id}: {kick_user_exc}")
-        await door.newcomers.forget(chat_id, user_id)
+        await newcomers.finish(newcomer, "failed")
         await door.tell("failed", chat_id)
         try:
             await bot.send_message(
@@ -120,9 +121,10 @@ async def remove_silent(door: "Door", newcomer: "Newcomer"):
             logger.error(f"Failed to send message: {send_message_exc}")
         return
 
-    await door.newcomers.forget(chat_id, user_id)
     is_ban = is_supergroup and not is_unban
-    await door.tell("banned" if is_ban else "removed", chat_id)
+    result = "banned" if is_ban else "removed"
+    await newcomers.finish(newcomer, result)
+    await door.tell(result, chat_id)
     if message_id is None:
         return
 

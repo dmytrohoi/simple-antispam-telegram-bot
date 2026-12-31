@@ -2,7 +2,6 @@ __all__ = ("router",)
 
 import asyncio
 import time
-from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
@@ -124,15 +123,13 @@ async def member_join_handler(
 
     # Telegram repeats an update if it did not get an answer
     key = (bot.id, chat_id, user_id, joined_at)
-    waiting = await door.newcomers.get(chat_id, user_id)
-    is_repeated = waiting is not None and waiting.joined_at == joined_at
-    if key in in_progress or (is_repeated and waiting.message_id is not None):
-        logger.info("Member already gets the button, skipping...")
+    if key in in_progress:
+        logger.info("Member is being handled right now, skipping...")
         return
 
     in_progress.add(key)
     try:
-        await stop_at_the_door(event, bot, door, is_repeated)
+        await stop_at_the_door(event, bot, door)
     finally:
         in_progress.discard(key)
 
@@ -141,7 +138,6 @@ async def stop_at_the_door(
     event: "ChatMemberUpdated",
     bot: "Bot",
     door: "Door",
-    is_repeated: bool,
 ):
     """
     Mute a new member, send the button and start the time.
@@ -150,7 +146,6 @@ async def stop_at_the_door(
         event (ChatMemberUpdated): The join event.
         bot (Bot): The bot instance.
         door (Door): The bot and its storages.
-        is_repeated (bool): The bot stopped during this join, finish it.
 
     """
     chat_id, user_id = event.chat.id, event.new_chat_member.user.id
@@ -159,7 +154,7 @@ async def stop_at_the_door(
     if limit_end and limit_end > time.time() + group.longest_mute_time * 60:
         # Leaving and joining again must not replace this limit
         logger.info("Member is limited by an administrator, skipping...")
-        await door.newcomers.forget(chat_id, user_id)
+        await door.newcomers.take(chat_id, user_id)
         return
 
     # The end of the mute that the button may lift. An earlier limit could be
@@ -185,7 +180,11 @@ async def stop_at_the_door(
     )
     # Saved first, so the user is checked even if a request below fails or the
     # bot stops in between
-    await door.newcomers.save(newcomer, group.remove_user_after)
+    known = await door.newcomers.start(newcomer, group.remove_user_after)
+    if known and known.message_id is not None:
+        logger.info("Member already has the button, skipping...")
+        return
+    # else: if it is known, the bot stopped during this join and finishes it now
 
     if group.additional_delay:
         try:
@@ -209,7 +208,7 @@ async def stop_at_the_door(
         except Exception as e:
             logger.error(f"Failed to restrict user: {e}")
 
-    if not is_repeated:
+    if not known:
         # After the mute, because additions can be slow
         await door.tell("joined", chat_id)
 
@@ -221,17 +220,13 @@ async def stop_at_the_door(
         )
     else:
         logger.info(f"Welcome message sent: {new_message.message_id}")
-        if not await door.newcomers.is_waiting(newcomer):
+        # The time to answer starts when the button is there
+        if not await door.newcomers.add_button(
+            newcomer, new_message.message_id, group.remove_user_after
+        ):
             # The user left while the message was being sent
             logger.info("Member already left, removing welcome message")
             try:
                 await new_message.delete()
             except Exception as e:
                 logger.error(f"Failed to delete message: {e}")
-            return
-
-        # The time to answer starts when the button is there
-        await door.newcomers.save(
-            replace(newcomer, message_id=new_message.message_id),
-            group.remove_user_after,
-        )

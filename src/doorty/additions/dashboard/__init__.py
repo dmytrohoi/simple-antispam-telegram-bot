@@ -8,21 +8,20 @@ of the service, and messages about problems.
 __all__ = ("Dashboard", "DashboardPart")
 
 import time
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from aiogram.types import InlineKeyboardButton, MenuButtonWebApp, WebAppInfo
 from loguru import logger
 
-from doorty.additions import Addition
+from doorty.additions import Addition, Job
 from doorty.config import EVERYONE
 from doorty.utils.telegram_errors import TEMPORARY_ERRORS
 from doorty.web import Response
 
-from .alerts import check_main_bot, send_alerts
+from .alerts import WEEK_HOUR, check_limit, check_main_bot, send_week
 from .api import answer_api
 from .errors import ApiError
-from .groups import check_old_groups, handle_event
+from .groups import check_old_groups, handle_event, handle_newcomers
 from .login import finish_login, start_login
 from .parts import DashboardPart
 from .rights import Rights
@@ -35,14 +34,19 @@ from .stats import (
 )
 
 if TYPE_CHECKING:
-    from doorty.additions import GroupEvent
+    from collections.abc import Sequence
+
+    from doorty.additions import GroupEvent, NewcomerEvent
     from doorty.door import Door
     from doorty.house import House
     from doorty.web import Request
 
+MINUTE = 60  # seconds
+HOUR = 60 * MINUTE
+DAY = 24 * HOUR
 # The site asks for the numbers without a sign-in, so they are not counted again
 # for every visitor
-PUBLIC_TIME = 5 * 60  # seconds
+PUBLIC_TIME = 5 * MINUTE
 BUTTON = {"en": "Open dashboard", "uk": "Відкрити панель"}
 # Telegram has only one text for all languages, the pages are in English too
 MENU_BUTTON = "Dashboard"
@@ -74,6 +78,11 @@ class Dashboard(Addition):
 
     async def on_event(self, door: "Door", event: "GroupEvent"):
         await handle_event(door, event)
+
+    async def on_events(
+        self, house: "House", events: "Sequence[NewcomerEvent]"
+    ):
+        await handle_newcomers(house, events)
 
     async def is_blocked(self, house: "House", chat_id: int) -> bool:
         return bool(await house.database.run(
@@ -156,16 +165,39 @@ class Dashboard(Addition):
             data |= await get_public_numbers(house)
         return data
 
-    async def on_timer(self, house: "House"):
-        now = datetime.now(UTC)
-        tasks = [check_main_bot, check_old_groups, send_alerts]
-        if now.hour == 3 and now.minute < 10:
-            tasks.append(delete_old)
-        await house.database.run(
-            "DELETE FROM sessions WHERE expires_at <= unixepoch()"
+    def get_jobs(self) -> "Sequence[Job]":
+        return (
+            Job("dashboard.connection", check_connection, 10 * MINUTE),
+            Job("dashboard.groups", check_old_groups, HOUR),
+            Job("dashboard.cleaning", delete_old, DAY, offset=3 * HOUR),
+            Job(
+                "dashboard.week",
+                send_week,
+                7 * DAY,
+                # From Thursday to Monday. A minute more, because it starts in
+                # another object, and the time there can be a bit behind
+                offset=4 * DAY + WEEK_HOUR * HOUR + MINUTE,
+            ),
         )
-        for task in tasks:
-            try:
-                await task(house)
-            except Exception as e:
-                logger.error(f"{task.__name__} failed: {e}")
+
+
+async def check_connection(house: "House"):
+    """
+    Do what can't wait for longer than 10 minutes.
+
+    It is the most frequent job, so it does not read anything for each group.
+    """
+    for task in (delete_sessions, check_main_bot, check_limit):
+        try:
+            await task(house)
+        except Exception as e:
+            logger.error(f"{task.__name__} failed: {e}")
+
+
+async def delete_sessions(house: "House"):
+    """
+    Forget sign-ins that are over, PRIVACY.md promises it.
+    """
+    await house.database.run(
+        "DELETE FROM sessions WHERE expires_at <= unixepoch()"
+    )

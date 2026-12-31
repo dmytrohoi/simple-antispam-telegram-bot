@@ -1,25 +1,35 @@
 """What the dashboard remembers about groups."""
 
-__all__ = ("check_old_groups", "forget_bot", "forget_group", "handle_event")
+__all__ = (
+    "check_old_groups",
+    "forget_bot",
+    "forget_group",
+    "handle_event",
+    "handle_newcomers",
+)
 
 import hashlib
 import json
+import time
+from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from aiogram.exceptions import TelegramAPIError
 from loguru import logger
 
+from doorty.additions import NewcomerEvent
 from doorty.utils.rights import can_ban
 from doorty.utils.telegram_errors import TEMPORARY_ERRORS
 
-from .alerts import alert_owners
+from .alerts import choose_new, write_to_owners
+from .parts import get_parts
 from .stats import (
     COUNTERS,
     GROUP_COUNTERS,
+    RAID_SIZE,
     add_event,
     count,
-    count_in_group,
-    count_join,
+    save_newcomers,
 )
 
 if TYPE_CHECKING:
@@ -27,8 +37,6 @@ if TYPE_CHECKING:
     from doorty.door import Door
     from doorty.house import House
 
-# So many newcomers in 5 minutes look like a raid
-RAID_SIZE = 20
 RAID_PAUSE = 60 * 60  # seconds
 # Every check is a request to Telegram, and a Worker can do 50 of them at once
 # on the free plan
@@ -64,30 +72,58 @@ async def handle_event(door: "Door", event: "GroupEvent"):
         # administrators to a bot that has no rights yet
         await set_admin(door, chat_id, event.user_id, is_admin=True)
     elif name in GROUP_COUNTERS:
-        statements = [
-            count(name, bot_id),
-            count_in_group(name, bot_id, chat_id),
-            add_event(name, bot_id, chat_id),
-        ]
-        if name == "joined":
-            statements.append(count_join(bot_id, chat_id))
-        *_, last = await batch(*statements)
-        if name == "joined" and last and last[0]["raid_joins"] == RAID_SIZE:
-            await tell_about_raid(door, chat_id)
+        await handle_newcomers(
+            door.house, [NewcomerEvent(int(time.time()), bot_id, chat_id, name)]
+        )
 
 
-async def tell_about_raid(door: "Door", chat_id: int):
+async def handle_newcomers(house: "House", events: Sequence[NewcomerEvent]):
     """
-    Write to the owners of the service, without the name of the group.
+    Remember what has happened to newcomers, and tell the owners about raids.
     """
-    bot_id = door.bot.id
-    await door.house.database.batch(add_event("raid", bot_id, chat_id))
-    group = hashlib.sha256(f"{bot_id}:{chat_id}".encode()).hexdigest()
-    await alert_owners(door.house, f"raid:{group}", RAID_PAUSE, (
-        "🚨 <b>Raid in one group</b>\n"
-        f"{RAID_SIZE} accounts joined in less than 5 minutes. The bot asks "
-        "all of them to press the button."
-    ))
+    events = await move_lost_to_sums(house, events)
+    if raids := await save_newcomers(house, events):
+        try:
+            await tell_about_raids(house, raids)
+        except Exception as e:
+            # Not raised: the events are saved, and would be counted once more
+            logger.error(f"Owners are not told: {type(e).__name__}")
+
+
+async def move_lost_to_sums(
+    house: "House", events: Sequence[NewcomerEvent]
+) -> list[NewcomerEvent]:
+    """
+    Give events of bots that are not here any more to bot 0, like forget_bot.
+
+    They waited while the bot was disconnected. With its own number they would
+    be there for its next owner.
+    """
+    here = {house.main.bot.id}
+    if others := {x.bot_id for x in events} - here:
+        for part in get_parts(house):
+            here.update(await part.get_connected(house, list(others)))
+    return [x if x.bot_id in here else x._replace(bot_id=0) for x in events]
+
+
+async def tell_about_raids(house: "House", raids: Sequence[NewcomerEvent]):
+    """
+    Write to the owners of the service, without names of groups.
+
+    It is one message for all raids: somebody can make many of them at once in
+    their own groups, and a run of the clock can send only a few.
+    """
+    names = [
+        "raid:" + hashlib.sha256(f"{x.bot_id}:{x.chat_id}".encode()).hexdigest()
+        for x in raids
+    ]
+    if names := await choose_new(house, names, RAID_PAUSE):
+        place = "one group" if len(names) == 1 else f"{len(names):,} groups"
+        await write_to_owners(house, names, (
+            f"🚨 <b>Raid in {place}</b>\n"
+            f"{RAID_SIZE} accounts joined in less than 5 minutes. The bot asks "
+            "all of them to press the button."
+        ))
 
 
 async def set_ready(door: "Door", chat_id: int, is_ready: bool):
@@ -221,9 +257,13 @@ def forget_bot(bot_id: int, groups: int) -> list[tuple]:
     ]
 
 
-async def check_old_groups(house: "House"):
+async def check_old_groups(house: "House") -> bool:
     """
     Learn about groups that were there before the dashboard, a few at a time.
+
+    Returns:
+        bool: True if there can be more of them, or if one was not checked.
+
     """
     rows = await house.database.run(
         "SELECT bot_id, chat_id FROM groups "
@@ -231,16 +271,20 @@ async def check_old_groups(house: "House"):
         "WHERE is_ready IS NULL ORDER BY random() LIMIT ?",
         CHECKS_PER_RUN,
     )
+    asked = failed = 0
     for row in rows:
         bot_id, chat_id = row["bot_id"], row["chat_id"]
         is_ready = False
         try:
             door = await house.find_door(bot_id)
             if door is None:
+                # It is never checked, so it is not a reason to start again
                 continue
+            asked += 1
             is_ready = await save_admins(door, chat_id)
         except TEMPORARY_ERRORS as e:
             logger.warning(f"The group is not checked: {e}")
+            failed += 1
             continue
         except TelegramAPIError as e:
             # After a final error the bot can't work there
@@ -248,6 +292,7 @@ async def check_old_groups(house: "House"):
         except Exception as e:
             # For example the database, Telegram has not said anything
             logger.error(f"The group is not checked: {type(e).__name__}")
+            failed += 1
             continue
         await house.database.run(
             "INSERT INTO group_state (bot_id, chat_id, is_ready) "
@@ -255,3 +300,4 @@ async def check_old_groups(house: "House"):
             "SET is_ready = COALESCE(is_ready, excluded.is_ready)",
             bot_id, chat_id, int(is_ready),
         )
+    return failed > 0 or (asked > 0 and len(rows) == CHECKS_PER_RUN)

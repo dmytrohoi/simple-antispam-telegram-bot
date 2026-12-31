@@ -138,7 +138,7 @@ These work for groups that did not choose their own settings. Everything here is
 | Setting | Default | What it does |
 |---|---|---|
 | `doorty_default_settings__remove_user_after` | `5` | Minutes to press the button |
-| `doorty_default_settings__additional_delay_for_permissions` | `2` | Extra minutes the mute lasts if nobody presses. `0` means new members are not muted when they join |
+| `doorty_default_settings__additional_delay_for_permissions` | `2` | Extra minutes the mute lasts if nobody presses. `0` means new members are not muted when they join. On Cloudflare a removal can come a minute later, so leave at least `2` there |
 | `doorty_default_settings__timeout_action` | `remove` | `remove` lets people join again, `ban` does not |
 
 </details>
@@ -248,7 +248,7 @@ They do not need Telegram or a Cloudflare account:
 uv run pytest
 ```
 
-This one starts the whole bot on both platforms with a fake Telegram. It needs Node.js and takes 3 minutes:
+This one starts the whole bot on both platforms with a fake Telegram. It needs Node.js and takes about 4 minutes:
 
 ```bash
 uv run --group cloudflare pytest -m slow
@@ -295,7 +295,7 @@ doorty = Doorty()
 doorty.use(Reports())
 ```
 
-It works on your server and on Cloudflare. All events are in [additions](src/doorty/additions/base.py). An error in an addition never stops the bot.
+It works on your server and on Cloudflare. On Cloudflare it hears about new members once a minute, a few of them at a time. To save or send many of these events together, replace `on_events` too, your own server does not call it. Everything that an addition can do is in [additions](src/doorty/additions/base.py). An error in an addition never stops the bot.
 
 </details>
 

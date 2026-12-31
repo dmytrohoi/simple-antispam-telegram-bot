@@ -85,7 +85,7 @@ def test_story_of_the_public_bot(program):
     assert (status, headers["Access-Control-Allow-Origin"]) == (200, "*")
     assert json.loads(text)["bot"]["username"] == "doorty_bot"
 
-    # The clock works by itself, nobody has called the timer yet
+    # The clock does its jobs by itself, nobody has called them yet
     wait_for(lambda: telegram.of("getWebhookInfo"), 20)
     [button] = telegram.of("setChatMenuButton")
     assert json.loads(button["menu_button"]) == {
@@ -176,10 +176,13 @@ def test_story_of_the_public_bot(program):
     for name in (path, f"bots/{OWN}", "overview"):
         assert visitor.call("GET", name) == (404, {"error": "not_found"})
 
-    # The timer of another bot works too
-    [silent] = wait_for(lambda: telegram.of("unbanChatMember"), 90)
+    # The time of another bot works too. The clock rings once a minute, and it
+    # saves the numbers after that
+    [silent] = wait_for(lambda: telegram.of("unbanChatMember"), 130)
     assert (silent["bot_id"], silent["user_id"]) == (OWN, "51")
-    time.sleep(1)
+    wait_for(
+        lambda: neighbour.get(path)["events"][0]["name"] == "removed", 10
+    )
     group = neighbour.get(f"{path}?days=7")
     [day] = group["days"]
     assert {k: v for k, v in day.items() if v and k != "day"} == {
@@ -204,7 +207,7 @@ def test_story_of_the_public_bot(program):
     assert "Neighbours" not in str(overview)
     assert owner.get("overview/groups")["groups"][0]["chat_id"] == new["id"]
 
-    # The timer of Cloudflare connects the main bot again
+    # A job connects the main bot again
     telegram.webhooks.pop(MAIN)
     assert program.tick() == 200
     wait_for(lambda: MAIN in telegram.webhooks, 10)

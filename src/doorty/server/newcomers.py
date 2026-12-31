@@ -4,7 +4,7 @@ from dataclasses import asdict
 
 from apscheduler.triggers.interval import IntervalTrigger
 
-from doorty.modules.newcomers import Newcomer, Newcomers
+from doorty.modules.newcomers import Newcomer, NewcomerList
 from doorty.modules.scheduler import SchedulerApp
 from doorty.modules.scheduler.routes import kick_user_job
 
@@ -16,7 +16,7 @@ def get_job_id(chat_id: int, user_id: int) -> str:
     return f"kick_{chat_id}_{user_id}"
 
 
-class ScheduledNewcomers(Newcomers):
+class ScheduledNewcomers(NewcomerList):
     """Every person is a job of APScheduler, they are saved on the disk."""
 
     def __init__(self, scheduler: SchedulerApp):

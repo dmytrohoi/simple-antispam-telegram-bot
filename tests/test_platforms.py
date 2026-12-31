@@ -4,6 +4,7 @@ import ast
 import asyncio
 import json
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -17,6 +18,7 @@ from types import SimpleNamespace
 
 import pytest
 from aiogram import Bot
+from aiogram import types as t
 from aiogram.exceptions import (
     ClientDecodeError,
     TelegramBadRequest,
@@ -26,6 +28,7 @@ from aiogram.exceptions import (
 from aiogram.methods import (
     AnswerCallbackQuery,
     BanChatMember,
+    GetChatMember,
     LeaveChat,
     SendMessage,
     UnbanChatMember,
@@ -37,12 +40,10 @@ from doorty.additions.dashboard import Dashboard
 from doorty.additions.dashboard.settings import DashboardSettings
 from doorty.additions.multi_bots.settings import MultiBotsSettings
 from doorty.bot import doorty
-from doorty.cloudflare import clock
 from doorty.cloudflare import deploy as module
-from doorty.cloudflare import newcomers as cloudflare
+from doorty.cloudflare.newcomers import give_to_clock
 from doorty.config import PREFIX, Settings
 from doorty.config.models.telegram import TelegramConfig
-from doorty.modules.bot.remove_silent import remove_silent
 from doorty.modules.bot.setup import set_up
 from doorty.modules.groups import GroupSettingsUpdate
 from doorty.modules.newcomers import Newcomer
@@ -52,16 +53,22 @@ from doorty.server.app import ServerSession
 from doorty.server.database import MIGRATIONS
 
 from .conftest import (
+    ADMIN,
     CHAT,
     USER,
+    FakeClock,
+    FakeHouse,
     FakeStorage,
-    open_cloudflare,
+    admin,
+    left,
+    member,
     open_server,
     restricted,
 )
-from .public import SETTINGS
+from .public import MAIN, SETTINGS
 
-TOKEN = "123456789:" + "A" * 35
+TOKEN = f"{MAIN}:" + "A" * 35
+OWN = 555000
 PROJECT = Path(__file__).parent.parent
 FOLDER = PROJECT / "src/doorty"
 
@@ -97,6 +104,19 @@ def test_door_rules_do_not_know_the_platform():
         ), (file, name)
 
 
+def test_timers_of_python_are_not_used_in_a_worker():
+    """They can't be stopped there, see cloudflare/timeout.py."""
+    words = (
+        r"asyncio\.(timeout|timeout_at|wait_for|wait)\((?!None)"
+        r"|from asyncio import"
+    )
+    folders = ("additions", "cloudflare", "config", "modules", "utils")
+    files = [x for name in folders for x in (FOLDER / name).rglob("*.py")]
+    assert FOLDER / "cloudflare/clock.py" in files
+    for file in [*files, *FOLDER.glob("*.py")]:
+        assert not re.search(words, file.read_text()), file
+
+
 def test_the_base_does_not_know_additions():
     for file, name in get_imports(*BASE_FILES, "server", "cloudflare"):
         if name == "doorty.public":
@@ -121,16 +141,22 @@ def test_configs_of_cloudflare():
         "compatibility_date", "compatibility_flags", "observability",
     ):
         assert base[name] == public[name], name
-    # The public bot also has a clock
-    [guard], [*public_objects] = (
-        x["durable_objects"]["bindings"] for x in (base, public)
-    )
-    assert public_objects == [guard, {"name": "CLOCK", "class_name": "Clock"}]
-    assert public["migrations"] == [
-        *base["migrations"], {"tag": "v2", "new_sqlite_classes": ["Clock"]},
-    ]
-    # An account on the free plan has only 5 of them
-    assert public["triggers"] == {"crons": []}
+    for config in (base, public):
+        assert config["durable_objects"]["bindings"] == [
+            {"name": "GUARD", "class_name": "GroupGuard"},
+            {"name": "CLOCK", "class_name": "Clock"},
+        ]
+        # An object with the old code does not understand the new ones
+        assert config["durable_objects"]["code_update_strategy"] == {
+            "mode": "immediate"
+        }
+        # Cloudflare remembers these, so an old one is never changed
+        assert config["migrations"] == [
+            {"tag": "v1", "new_sqlite_classes": ["GroupGuard"]},
+            {"tag": "v2", "new_sqlite_classes": ["Clock"]},
+        ]
+        # An account on the free plan has only 5 of them
+        assert not config.get("triggers", {}).get("crons")
     # Addresses of requests have tokens of bots
     assert base["observability"]["logs"]["invocation_logs"] is False
     assert base["observability"]["traces"]["enabled"] is False
@@ -159,30 +185,54 @@ def test_configs_of_cloudflare():
     }
 
 
-async def test_clock(monkeypatch):
-    storage, now = FakeStorage(), 1_800_000_123.4
-    monkeypatch.setattr(clock.time, "time", lambda: now)
-    await clock.start(storage)
-    assert int(storage.alarm) == int(now)
+@pytest.mark.parametrize(("by", "bot_id", "is_sent"), [
+    (USER.id, MAIN, True),
+    (MAIN, MAIN, False),
+    # Another bot in the same group is like a person
+    (MAIN, OWN, True),
+    (OWN, OWN, False),
+])
+async def test_updates_about_what_the_bot_did(world, by, bot_id, is_sent):
+    await world.connect()
+    sent = []
 
-    async def fail():
-        assert storage.alarm == 1_800_000_600, "the next time is set first"
-        raise ValueError
+    async def send_to_group(*args):
+        sent.append(args)
 
-    with pytest.raises(ValueError):
-        await clock.tick(storage, fail)
-    # The one that works is not moved
-    await clock.start(storage)
-    assert storage.alarm == 1_800_000_600
-    # Exactly at the time, the next one is not the same
-    now = 1_800_000_600.0
-    done = []
+    world.web.send_to_group = send_to_group
+    by = t.User(id=by, is_bot=by != USER.id, first_name="?")
+    await world.change(member(), restricted(), by, bot_id=bot_id)
+    assert len(sent) == is_sent
+    # The rights of the bot itself are always needed
+    me = t.User(id=bot_id, is_bot=True, first_name="?")
+    await world.change(left(me), admin(me), by, bot_id=bot_id, me=True)
+    assert len(sent) == is_sent + 1
 
-    async def work():
-        done.append(1)
 
-    await clock.tick(storage, work)
-    assert (storage.alarm, done) == (1_800_001_200, [1])
+@pytest.mark.parametrize(("before", "after", "is_sent"), [
+    (left(), member(), True),
+    (t.ChatMemberBanned(user=USER, until_date=0), member(), True),
+    (restricted(is_member=False), member(), True),
+    (restricted(is_member=True), member(), False),
+    (member(), member(), False),
+    # The dashboard remembers who is an administrator
+    (member(ADMIN), admin(), True),
+    (admin(), member(ADMIN), True),
+    (admin(), admin(can_ban=False), True),
+])
+async def test_people_whom_the_bot_lets_in_or_promotes(
+    world, before, after, is_sent
+):
+    """Its owner can use the same bot in another program for that."""
+    sent = []
+
+    async def send_to_group(*args):
+        sent.append(args)
+
+    world.web.send_to_group = send_to_group
+    by = t.User(id=MAIN, is_bot=True, first_name="?")
+    await world.change(before, after, by)
+    assert len(sent) == is_sent
 
 
 @pytest.mark.parametrize(("method", "limits"), [
@@ -389,6 +439,57 @@ async def test_server_updates_the_old_database(tmp_path, telegram, listener):
             assert count == 1
 
 
+@pytest.mark.parametrize("saved_bot", [None, MAIN, OWN])
+async def test_group_with_its_own_list(telegram, saved_bot):
+    """Before 2027 every group on Cloudflare had its own list and alarm."""
+    old, clock = FakeStorage(), FakeClock(FakeHouse(telegram))
+    old.exec(
+        "CREATE TABLE newcomers ("
+        "chat_id INTEGER NOT NULL, user_id INTEGER NOT NULL, "
+        "message_id INTEGER, mute_end INTEGER, is_added INTEGER NOT NULL, "
+        "joined_at INTEGER, due_at INTEGER NOT NULL, "
+        "PRIMARY KEY (chat_id, user_id))"
+    )
+    now = int(time.time())
+    for user_id, button in ((5, 77), (6, None)):
+        old.exec(
+            "INSERT INTO newcomers VALUES (?, ?, ?, ?, 1, ?, ?)",
+            CHAT.id, user_id, button, now + 420, now, now + 300,
+        )
+    # The first versions did not save the bot, because there was only one
+    old.values = {"bot_id": saved_bot} if saved_bot else {}
+    await old.setAlarm((now + 300) * 1000)
+
+    async def fail(*args):
+        raise OSError
+
+    for _ in range(8):
+        # The alarm that rings now is not there any more. Cloudflare repeats it
+        # after an error, but only 6 times
+        old.alarm = None
+        with pytest.raises(OSError):
+            await give_to_clock(old, SimpleNamespace(adopt=fail), MAIN)
+        assert 55 < old.alarm - now < 65
+    assert len(old.exec("SELECT * FROM newcomers").toArray()) == 2
+
+    # The clock knows the second one already, with a new time
+    people = clock.schedule._get_people(saved_bot or MAIN)
+    known = Newcomer(CHAT.id, 6, joined_at=now + 1)
+    await people.save(known, 9)
+    for _ in range(2):
+        await give_to_clock(old, clock, MAIN)
+        assert await people.get(CHAT.id, 5) == Newcomer(
+            CHAT.id, 5, 77, now + 420, True, now
+        )
+        assert await people.get(CHAT.id, 6) == known
+        assert (old.alarm, old.values) == (None, {})
+        assert not old.exec("SELECT name FROM sqlite_master").toArray()
+    [first, _] = clock.schedule.sql.exec(
+        "SELECT due_at FROM newcomers ORDER BY due_at"
+    ).toArray()
+    assert first == {"due_at": now + 300}
+
+
 async def test_groups_of_two_bots_are_separate(tmp_path, telegram, listener):
     async with open_server(tmp_path, telegram) as door:
         other = type(door.groups)(door.groups.database, 5, door.settings)
@@ -398,47 +499,6 @@ async def test_groups_of_two_bots_are_separate(tmp_path, telegram, listener):
         await other.save(CHAT.id, "Other")
         await other.delete(CHAT.id)
         assert (await door.groups.get(CHAT.id)).remove_user_after == 9
-
-
-async def test_alarm_is_set_for_the_first_person(
-    tmp_path, telegram, listener, monkeypatch
-):
-    async with open_cloudflare(tmp_path, telegram) as door:
-        newcomers, storage = door.newcomers, door.newcomers.storage
-        now = time.time()
-
-        def minutes():
-            return round((storage.alarm - now) / 60)
-
-        first, second = Newcomer(CHAT.id, 1), Newcomer(CHAT.id, 2)
-        await newcomers.save(first, 5)
-        await newcomers.save(second, 10)
-        assert minutes() == 5
-        assert await newcomers.get_due() == []
-        await newcomers.forget(CHAT.id, 1)
-        assert minutes() == 10
-        # The time has started again meanwhile
-        await newcomers.retry(second)
-        assert minutes() == 10
-
-        monkeypatch.setattr(cloudflare.time, "time", lambda: now + 600)
-        assert await newcomers.get_due() == [second]
-        await newcomers.retry(second)
-        assert minutes() == 11
-        assert await newcomers.get_due() == []
-        await newcomers.forget_group(CHAT.id)
-        assert storage.alarm is None
-
-
-async def test_temporary_error_starts_the_alarm_again(
-    tmp_path, telegram, listener
-):
-    async with open_cloudflare(tmp_path, telegram) as door:
-        newcomer = Newcomer(CHAT.id, USER.id, 77)
-        await door.newcomers.save(newcomer, 0)
-        telegram.errors["GetChatMember"] = TelegramServerError
-        await remove_silent(door, newcomer)
-        assert 50 < door.newcomers.storage.alarm - time.time() < 90
 
 
 @pytest.mark.parametrize("name", ["g.db", "s.db"])
@@ -717,3 +777,17 @@ async def test_pages_with_errors(env, status, text, error):
         session.check_response(
             env.bot, LeaveChat(chat_id=1), status, text
         )
+
+
+async def test_names_of_people_are_not_in_errors(env):
+    """Telegram can have a new kind of answer, and errors go to the log."""
+    text = json.dumps({"ok": True, "result": {
+        "status": "new", "user": {"id": 555000111, "first_name": "Olena"},
+    }})
+    with pytest.raises(ClientDecodeError) as error:
+        ServerSession().check_response(
+            env.bot, GetChatMember(chat_id=1, user_id=2), 200, text
+        )
+    assert "ValidationError" in str(error.value)
+    assert "Olena" not in str(error.value)
+    assert "555000111" not in str(error.value)

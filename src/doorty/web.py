@@ -164,7 +164,7 @@ class Web(ABC):
     @abstractmethod
     async def start_timer(self):
         """
-        Call additions every 10 minutes from now on, if it is not so yet.
+        Start jobs of additions now, and then again and again.
         """
 
 
@@ -181,12 +181,25 @@ def get_chat_id(update: dict) -> int | None:
     return event["chat"]["id"] if event else None
 
 
-def is_needed(update: dict) -> bool:
+def is_needed(update: dict, bot_id: int) -> bool:
     """
     Check if the bot has something to do with an update.
 
     An administrator gets all messages of a group, only commands are used.
+    Telegram also tells the bot about its own mutes and removals. Whom it has
+    let in or made an administrator is another thing: its owner can use the
+    same bot for that.
     """
+    if change := update.get("chat_member"):
+        before, after = change["old_chat_member"], change["new_chat_member"]
+        was_inside = before.get(
+            "is_member", before["status"] not in ("left", "kicked")
+        )
+        return (
+            change["from"]["id"] != bot_id
+            or not was_inside
+            or "administrator" in (before["status"], after["status"])
+        )
     message = update.get("message")
     return (
         not message
@@ -249,7 +262,7 @@ async def take_update(house: "House", request: Request, name: str) -> Response:
     update = json.loads(text)
     chat_id = get_chat_id(update)
     await count_request(house, bot_id, chat_id)
-    if chat_id is not None and is_needed(update):
+    if chat_id is not None and is_needed(update, bot_id):
         await house.web.send_to_group(bot_id, chat_id, text)
     return Response()
 
