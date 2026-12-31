@@ -145,7 +145,7 @@ class Default(WorkerEntrypoint):
                     url=request.url,
                     headers=headers,
                     read=request.text,
-                    visitor=headers.get("cf-connecting-ip") or "",
+                    ip=headers.get("cf-connecting-ip") or "",
                 ),
             )
         except Exception as e:

@@ -19,6 +19,8 @@ export async function showStart(page) {
 function follow(page, flow) {
   flow.catch((error) => {
     if (!(error instanceof ApiError)) throw error;
+    // The person can have opened another page meanwhile
+    if (page.signal.aborted) return;
     if (error.status === 401) page.signOut();
     else page.tell(`${explain(error)} Open this page again to continue.`);
   });
@@ -175,6 +177,7 @@ export async function showOwn(page, id) {
     steps.close(0, 'The bot is created, its token is in your chat with @BotFather.');
     steps.open(1, tokenForm(page, 'Connect my bot', async (bot) => {
       await page.refresh();
+      if (page.signal.aborted) return;
       // After a reload the page continues from this bot
       history.replaceState(null, '', `#/start/own/${bot.id}`);
       steps.close(1, `@${bot.username} is connected.`);

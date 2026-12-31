@@ -417,10 +417,13 @@ def start_public_bot(folder, port=None, prepare=None):
                 status, _, text = visitor.open("GET", "/connect")
             except OSError:
                 return None
+            if status == 429:
+                return None
             assert status == 200, text
             return text
 
         wait_for(connect, 120, 1)
+        program.connected_at = time.time()
     except BaseException:
         print(program.log.read_text()[-6000:])
         stop(program)

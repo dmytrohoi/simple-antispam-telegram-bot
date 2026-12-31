@@ -43,7 +43,7 @@ async def write_to(house: "House", user_id: int, text: str):
         text,
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
             InlineKeyboardButton(
-                text="Open statistics", url=f"{address}/overview/"
+                text="Open statistics", url=f"{address}/#/house"
             ),
         ]]),
     )

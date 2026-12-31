@@ -87,6 +87,15 @@ def get_hash(text: str) -> str:
     return to_base64(hashlib.sha256(text.encode()).digest())
 
 
+def sign_session(house: "House", name: str) -> str:
+    """
+    Add a proof, so that nobody can invent a session.
+    """
+    token = house.settings.telegram.token.get_secret_value()
+    proof = hmac.digest(token.encode(), f"session:{name}".encode(), "sha256")
+    return f"{name}.{to_base64(proof)}"
+
+
 def make_cookie(name: str, value: str, max_age: int) -> tuple[str, str]:
     """
     Make a header that sets a cookie, scripts can't read it.
@@ -338,13 +347,16 @@ async def start_session(
 
     Returns the secret that opens the session.
     """
-    session = secrets.token_urlsafe(32)
     now = int(time.time())
+    ends_at = now + SESSION_TIME
+    session = sign_session(
+        house, f"{user_id}.{ends_at}.{secrets.token_urlsafe(32)}"
+    )
     await house.database.batch(
         ("DELETE FROM sessions WHERE id_hash = ?", get_hash(old)),
         (
             "INSERT INTO sessions VALUES (?, ?, ?, ?, ?)",
-            get_hash(session), user_id, name, signed_in_at, now + SESSION_TIME,
+            get_hash(session), user_id, name, signed_in_at, ends_at,
         ),
         (
             ("INSERT INTO users VALUES (?, ?, ?) "
@@ -368,9 +380,20 @@ async def get_session(
         session = get_cookie(request, SESSION)
     else:
         session = header.removeprefix("Bearer").strip()
-    if not session:
+    # Everybody can send something, but groups need the same database
+    name = session.rpartition(".")[0]
+    expected = sign_session(house, name)
+    if not hmac.compare_digest(session.encode(), expected.encode()):
         return None
+    person, ends_at, _ = name.split(".")
     id_hash, now = get_hash(session), int(time.time())
+    if int(ends_at) <= now:
+        return None
+    # After a sign-out it still has its proof and can be in other hands. So it
+    # must not use up all requests of its person, they are counted later. But
+    # a person can collect such sessions, so all of them share 64 counters
+    if await house.web.is_too_often("API", f"{person}.{id_hash[0]}"):
+        raise ApiError(429, "too_often")
     rows = await house.database.run(
         "SELECT * FROM sessions WHERE id_hash = ? AND expires_at > ?",
         id_hash, now,

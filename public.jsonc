@@ -29,9 +29,10 @@
     { "tag": "v2", "new_sqlite_classes": ["Clock"] }
   ],
   "ratelimits": [
-    // Pages that everybody can open, by the IP address
+    // Pages that everybody can open, by the IP address, for IPv6 by its network
     { "name": "VISIT_LIMIT", "namespace_id": "4301", "simple": { "limit": 20, "period": 60 } },
-    // Everything after the sign-in, by the person
+    // Everything after the sign-in, by the session and by the person. The
+    // numbers for the site have one counter for everybody
     { "name": "API_LIMIT", "namespace_id": "4302", "simple": { "limit": 120, "period": 60 } },
     // Connecting bots and blocking, by the person
     { "name": "FRESH_LIMIT", "namespace_id": "4303", "simple": { "limit": 5, "period": 60 } }

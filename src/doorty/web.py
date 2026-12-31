@@ -9,10 +9,12 @@ __all__ = ("Request", "Response", "Web", "answer")
 import hmac
 import json
 import re
+import time
 from abc import ABC, abstractmethod
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from ipaddress import IPv6Network, ip_address
+from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qsl, urlsplit
 
 from aiogram.exceptions import (
@@ -28,6 +30,7 @@ if TYPE_CHECKING:
     from doorty.house import House
 
 COMMAND = re.compile(r"/(settings|start)(@|\s|$)")
+CONNECT_TIME = 60  # seconds
 
 
 @dataclass(frozen=True)
@@ -40,7 +43,7 @@ class Request:
         url: The full address.
         headers: Headers, their names are in lower case.
         read: Reads the body. It is not read before somebody needs it.
-        visitor: The IP address.
+        ip: The IP address, empty if it is not known.
 
     """
 
@@ -48,7 +51,23 @@ class Request:
     url: str
     headers: Mapping[str, str]
     read: Callable[[], Awaitable[str]]
-    visitor: str = ""
+    ip: str = ""
+
+    @property
+    def visitor(self) -> str:
+        """
+        Get whose attempts a limit has to count together.
+
+        One home or server has a whole /64 network of IPv6 and can use another
+        address from it for every request.
+        """
+        try:
+            ip = ip_address(self.ip)
+            if ip.version == 4:
+                return str(ip)
+            return str(ip.ipv4_mapped or IPv6Network((int(ip), 64), False))
+        except ValueError:
+            return self.ip
 
     @property
     def path(self) -> str:
@@ -102,6 +121,12 @@ class Web(ABC):
                 people who signed in, FRESH for dangerous changes.
             key (str): Who does it.
 
+        """
+
+    @abstractmethod
+    async def finish[T](self, work: Coroutine[Any, Any, T]) -> T:
+        """
+        Do something to its end, also if the visitor leaves meanwhile.
         """
 
     @abstractmethod
@@ -231,10 +256,37 @@ async def take_update(house: "House", request: Request, name: str) -> Response:
 
 async def connect(house: "House", request: Request) -> Response:
     """
+    Connect the main bot, but only once a minute.
+
+    Everybody can open this page, so it does not say whose bot it is. A flood
+    can come from more addresses than a limit can count, and each visit would
+    be many requests to Telegram.
+    """
+    if await house.web.is_too_often("VISIT", request.visitor):
+        return Response(429, "Too many attempts. Try again in a minute.")
+    address = house.get_address() or f"https://{urlsplit(request.url).netloc}"
+    until, response = house.connected.get(address, (0, Response()))
+    if until <= time.time():
+        house.connected[address] = time.time() + CONNECT_TIME, Response(429, (
+            "The bot is being connected now.\n\n"
+            "Open this page again in a minute."
+        ))
+
+        async def work() -> Response:
+            response = await connect_all(house, address)
+            house.connected[address] = time.time() + CONNECT_TIME, response
+            return response
+
+        response = await house.web.finish(work())
+    return response
+
+
+async def connect_all(house: "House", address: str) -> Response:
+    """
     Connect the main bot and start the timer of additions.
     """
-    response = await connect_bot(house, request)
-    if response.status == 429 or not any(x.needs_web for x in house.additions):
+    response = await connect_bot(house, address)
+    if not any(x.needs_web for x in house.additions):
         return response
     try:
         # Also if the bot is not connected: the timer tries it again
@@ -249,15 +301,10 @@ async def connect(house: "House", request: Request) -> Response:
     return response
 
 
-async def connect_bot(house: "House", request: Request) -> Response:
+async def connect_bot(house: "House", address: str) -> Response:
     """
     Tell Telegram that the main bot is here.
-
-    Everybody can open this page, so it does not say whose bot it is.
     """
-    if await house.web.is_too_often("VISIT", request.visitor):
-        return Response(429, "Too many attempts. Try again in a minute.")
-    address = house.get_address() or f"https://{urlsplit(request.url).netloc}"
     try:
         await set_up(house.main, address)
     except (

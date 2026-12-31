@@ -22,7 +22,7 @@ export async function showBot(page, id) {
     else if (!again.children.length) again.replaceChildren(answer.token ? reconnect() : tokenForm(page, 'Connect again', openConnected));
   };
   // It can be a token of another bot
-  const openConnected = (x) => (x.id === bot.id ? reopen() : location.assign(`#/bot/${x.id}`));
+  const openConnected = (x) => (x.id === bot.id ? reopen() : page.go(`#/bot/${x.id}`));
   const reopen = async () => {
     await page.refresh();
     show(await call('GET', `bots/${id}/check`));
@@ -57,7 +57,7 @@ export async function showBot(page, id) {
         try {
           await call('DELETE', `bots/${id}`);
           await page.refresh();
-          location.hash = '#/';
+          page.go('#/');
         } catch (error) {
           if (error.status === 401) page.signOut();
           else if (error.message === 'sign_in_again') goodbye.replaceChildren(signInAgain(page, 'disconnect the bot'));

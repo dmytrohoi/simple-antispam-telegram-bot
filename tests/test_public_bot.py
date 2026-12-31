@@ -8,7 +8,10 @@ The story of the public bot in the real Workers runtime.
 import json
 import shutil
 import time
+import urllib.request
 from collections import namedtuple
+from concurrent.futures import ThreadPoolExecutor
+from http.client import HTTPException
 
 import pytest
 
@@ -44,6 +47,24 @@ def program(tmp_path):
         raise
     finally:
         stop(program)
+
+
+def find_runtime(program):
+    """
+    Get the port behind the proxy of Wrangler.
+
+    The proxy does not tell the bot that a visitor has left, Cloudflare does.
+    """
+    for port in program.find_ports() - {program.port}:
+        try:
+            url = f"http://127.0.0.1:{port}/api/public"
+            with urllib.request.urlopen(url, timeout=3) as response:
+                if b"doorty_bot" in response.read():
+                    return port
+        except (OSError, HTTPException):
+            # Another program or another kind of port
+            continue
+    raise AssertionError("The runtime is not found, lsof is needed")
 
 
 def test_story_of_the_public_bot(program):
@@ -137,6 +158,18 @@ def test_story_of_the_public_bot(program):
     program.come(GROUP, 52)
     program.go(GROUP, 52)
 
+    # Many lists at once, and the first answer of Telegram is late: only one
+    # request asks, the others wait for it
+    telegram.stuck.add("getChatMember")
+    count = len(telegram.of("getChatMember"))
+    with ThreadPoolExecutor(30) as pool:
+        lists = list(pool.map(neighbour.get, ["groups", "feed"] * 15))
+    assert not telegram.stuck
+    assert {len(x["groups"]) for x in lists[::2]} == {1}
+    assert all(x["groups"][0]["is_ready"] for x in lists[::2])
+    assert {len(x["events"]) for x in lists[1::2]} == {len(lists[1]["events"])}
+    assert len(telegram.of("getChatMember")) - count <= 3
+
     # Nobody sees the group of another person
     assert stranger.call("GET", path)[0] == 401
     visitor = Visitor(program).sign_in(3)
@@ -196,11 +229,41 @@ def test_story_of_the_public_bot(program):
     )[0] == 200
     assert len(telegram.calls) == count
 
-    # Limits work, and signing out too
     assert neighbour.call("DELETE", "session")[0] == 200
     assert neighbour.call("GET", "me")[0] == 401
-    statuses = {stranger.open("GET", "/login")[0] for _ in range(30)}
-    assert statuses == {303, 429}
+
+    # Limits work. One home is one visitor with all its addresses, and nobody
+    # else has to wait. A new minute can start in between, so it is two times
+    # the limit and more
+    for address in ("1.2.3.4", "2001:db8::{}"):
+        statuses = {
+            stranger.open("GET", "/login", headers={
+                "CF-Connecting-IP": address.format(x),
+            })[0]
+            for x in range(50)
+        }
+        assert statuses == {303, 429}
+    # Everybody can open this page, but it asks Telegram only once a minute,
+    # and does it to the end, also if the visitor leaves in the middle
+    time.sleep(max(0, program.connected_at + 61 - time.time()))
+    count = len(telegram.of("setWebhook"))
+    telegram.stuck.add("setChatMenuButton")
+    program.open_and_leave(
+        find_runtime(program), "/connect", lambda: not telegram.stuck
+    )
+
+    def is_connected(x):
+        address = {"CF-Connecting-IP": f"2001:db8:0:{x}::1"}
+        return stranger.open("GET", "/connect", headers=address)[0] == 200
+
+    assert not is_connected(1)
+    wait_for(lambda: is_connected(1), 18, 1)
+    assert all(is_connected(x) for x in range(2, 10))
+    assert len(telegram.of("setWebhook")) == count + 1
+    # Not every sign is allowed in a header, but it comes here
+    assert stranger.open("GET", "/api/me", headers={
+        "Authorization": "Bearer \xff.\xfe",
+    })[0] == 401
 
     # Tokens are passwords, they can't be in logs or in the database
     log = program.log.read_text()

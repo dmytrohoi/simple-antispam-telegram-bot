@@ -1,11 +1,12 @@
 __all__ = ("WorkerWeb",)
 
+import asyncio
 from typing import ClassVar
 from urllib.parse import urlencode
 
 from js import Object, crypto
 from pyodide.ffi import JsException, to_js
-from workers import fetch
+from workers import fetch, import_from_javascript
 
 from doorty.web import Web
 
@@ -46,6 +47,12 @@ class WorkerWeb(Web):
     async def is_too_often(self, limit: str, key: str) -> bool:
         binding = getattr(self.env, self.LIMITS[limit])
         return not (await binding.limit({"key": key}))["success"]
+
+    async def finish(self, work):
+        task = asyncio.create_task(work)
+        # Else Cloudflare stops everything as soon as the visitor has left
+        import_from_javascript("cloudflare:workers").waitUntil(task)
+        return await task
 
     async def ask(
         self, url: str, form: dict | None = None, headers: dict | None = None

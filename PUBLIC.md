@@ -23,7 +23,7 @@ It is a separate Worker with its own database and its own settings file, so your
 |---|---|
 | **You** (`doorty_owners`) | Numbers of the whole service, all bots and all groups. Only IDs of groups, not their names |
 | **Owner of a connected bot** | Their bots and the groups of these bots |
-| **Administrator of a group** | Groups where they can ban users. We ask Telegram every time, so a former administrator loses access at once |
+| **Administrator of a group** | Groups where they can ban users. We ask Telegram every time they open or change one, so a former administrator loses access at once. Only the lists of groups and news can be a minute old |
 | **Everybody else** | Nothing. A group or a bot of another person looks like it does not exist |
 
 ## Set it up
@@ -146,7 +146,7 @@ The "house we guard" on the site shows only sums: how many groups there are, and
 | "There is no doorty_… in .env.public" | Fill in this setting and deploy again |
 | "Telegram's answer couldn't be confirmed" after the sign-in | Check the allowed URL in **Login Widget** and `doorty_dashboard__client_secret`, then deploy again |
 | A person does not see their group | They need the **Ban users** right there. If the bot was in the group before, send `/settings` in it |
-| There is no **Dashboard** button in the chat with the bot | Open `/connect` once more, then close the chat and open it again |
+| There is no **Dashboard** button in the chat with the bot | Wait a minute, open `/connect` once more, then close the chat and open it again |
 | "Telegram refuses the token" on the page of a bot | Its token was replaced in @BotFather. The owner connects the bot again with the new one |
 | "Another program has taken this bot over" | The same token is used somewhere else. Stop it there, then press **Connect again** |
 | Somebody uses the bot for spam | Open **Whole house** → **Blocked** and block the group or the bot |

@@ -11,9 +11,11 @@ so it takes more than a minute. Run it with:
 
 import json
 import os
+import re
 import shutil
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -196,6 +198,39 @@ class Program:
             return
         os.killpg(self.process.pid, signal.SIGTERM)
         self.process.wait(20)
+        # Programs that it has started close the database a moment later
+        wait_for(self.is_gone, 20)
+
+    def find_ports(self):
+        """Get ports of all programs that belong to it."""
+        output = subprocess.run(
+            ["lsof", "-nP", "-a", "-g", str(self.process.pid), "-iTCP",
+             "-sTCP:LISTEN"],
+            capture_output=True,
+            text=True,
+            check=False,
+        ).stdout
+        return {int(x) for x in re.findall(r":(\d+) \(LISTEN\)", output)}
+
+    def open_and_leave(self, port, path, is_enough):
+        """Open a page and cut the connection before the answer comes."""
+        with socket.create_connection(("127.0.0.1", port)) as connection:
+            connection.sendall(
+                f"GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".encode()
+            )
+            wait_for(is_enough, 20, 0.01)
+            # Without it the other side sees only that nothing more is sent
+            connection.setsockopt(
+                socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0)
+            )
+
+    def is_gone(self):
+        try:
+            os.killpg(self.process.pid, 0)
+        except (ProcessLookupError, PermissionError):
+            # The second one on macOS, if only ended programs are left
+            return True
+        return False
 
     def request(self, path, data=None, secret=None):
         request = urllib.request.Request(
@@ -217,7 +252,7 @@ class Program:
     def visit(self):
         """Open the page of the bot, None if the bot has not started yet."""
         status, text = self.request("/", secret="x")
-        return (status, text) if status else None
+        return (status, text) if status not in (0, 429) else None
 
     def send(self, status=200, is_last=False, **update):
         """Send an update and wait until the bot has finished with it."""

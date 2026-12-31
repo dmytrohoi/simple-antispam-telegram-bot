@@ -1,5 +1,6 @@
 """The public bot with a fake Telegram, for tests of additions."""
 
+import asyncio
 import base64
 import hmac
 import json
@@ -138,6 +139,9 @@ class FakeWeb(Web):
         self.timer_starts = 0
         self.is_timer_broken = False
 
+    async def finish(self, work):
+        return await asyncio.shield(work)
+
     async def start_timer(self):
         if self.is_timer_broken:
             raise OSError
@@ -257,6 +261,7 @@ class Browser:
     def __init__(self, world, user=None):
         self.world, self.user = world, user
         self.cookies = {}
+        self.ip = "1.2.3.4"
 
     async def ask(self, method, path, body=None, **headers):
         """Send a request, returns the whole answer."""
@@ -274,9 +279,11 @@ class Browser:
             return text or ""
 
         url = path if path.startswith("http") else f"{ADDRESS}{path}"
-        response = await answer(self.world.house, Request(
-            method, url, headers, read, visitor="1.2.3.4"
-        ))
+        # If something is wrong, a request can wait or ask for ever
+        async with asyncio.timeout(10):
+            response = await answer(self.world.house, Request(
+                method, url, headers, read, ip=self.ip
+            ))
         for name, value in response.headers:
             if name == "Set-Cookie":
                 cookie, *flags = value.split("; ")
@@ -355,6 +362,8 @@ class World:
     async def start(self):
         response = await Browser(self).ask("GET", "/connect")
         assert response.status == 200, response.body
+        # A minute later
+        self.house.connected.clear()
         self.telegram.calls.clear()
         self.telegram.log.clear()
         return self

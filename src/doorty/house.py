@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from doorty.additions import Addition
     from doorty.config import Settings
     from doorty.database import Database
-    from doorty.web import Web
+    from doorty.web import Response, Web
 
 
 class House(ABC):
@@ -38,6 +38,8 @@ class House(ABC):
         self.additions = additions
         # None if this platform has no pages
         self.web = web
+        # What /connect answers for each address, and until when
+        self.connected: dict[str, tuple[float, Response]] = {}
         self._read: dict[type, BaseSettings] = {}
 
     @abstractmethod

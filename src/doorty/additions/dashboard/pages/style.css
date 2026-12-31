@@ -50,7 +50,7 @@ footer{display:flex;flex-wrap:wrap;gap:6px 24px;padding-block:20px 28px;font-siz
 /* two ways to start */
 .street{display:grid;gap:22px;background:var(--street);color:var(--on-street);border-radius:30px;padding:clamp(22px,4.5vw,56px)}.street h1{font-size:clamp(2rem,6.4vw,3.9rem);max-width:12em}
 .reason{background:var(--card);color:var(--ink);border-radius:12px;padding:10px 16px;font-weight:500}
-.again{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center}.again p{flex:1 1 320px}
+.again{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center}.again p{flex:1 1 320px}.again .plain{min-height:44px}
 .ways{display:grid;gap:22px}.way{display:grid;grid-template-columns:minmax(110px,.55fr) 1fr;background:var(--card);color:var(--ink);border-radius:26px;overflow:hidden}
 .front{--hall:#ff8f6b;background:var(--hall);display:grid;align-content:space-between;justify-items:center;gap:16px;padding:18px 16px 0}.violet.front,.violet>.front{--hall:#ffd978}.front .door{max-width:190px}
 .plate{max-width:100%;background:#2a1840;color:#fff;border-radius:8px;padding:4px 12px;font-size:14px;font-weight:600;overflow-wrap:anywhere;text-align:center}

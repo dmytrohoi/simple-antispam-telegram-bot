@@ -25,6 +25,7 @@ from .errors import ApiError
 from .groups import check_old_groups, handle_event
 from .login import finish_login, start_login
 from .parts import DashboardPart
+from .rights import Rights
 from .settings import DashboardSettings
 from .stats import (
     count_request,
@@ -56,6 +57,7 @@ class Dashboard(Addition):
     def __init__(self):
         self.public: dict = {}
         self.public_until = 0.0
+        self.rights = Rights()
 
     def get_address(self, house: "House") -> str:
         return house.read(DashboardSettings).address
@@ -119,6 +121,10 @@ class Dashboard(Addition):
             return await finish_login(house, request)
         if route == ("GET", "/api/public"):
             if self.public_until <= time.time():
+                # While Telegram or the database fails, nothing is remembered.
+                # Everybody can ask for it, so all share one counter
+                if await house.web.is_too_often("API", "public"):
+                    raise ApiError(429, "too_often")
                 self.public = await self.get_public(house)
                 self.public_until = time.time() + PUBLIC_TIME
             # The site is on another address. There is nothing private here
@@ -127,7 +133,7 @@ class Dashboard(Addition):
                 ("Cache-Control", f"public, max-age={PUBLIC_TIME}"),
             ])
         if request.path.startswith("/api/"):
-            return await answer_api(house, request)
+            return await answer_api(house, request, self.rights)
         return None
 
     @staticmethod

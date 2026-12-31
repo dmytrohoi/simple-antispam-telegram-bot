@@ -262,10 +262,11 @@ async def test_owner_who_is_not_in_the_group(world):
     browser = await world.connect()
     await world.add_bot(OWN, CHAT, OWNER)
     world.telegram.members.pop((CHAT.id, OWNER.id))
+    assert len((await browser.get("feed"))["events"]) == 2
+    assert not world.telegram.of("GetChatMember", OWN)
     assert (await browser.get("groups"))["groups"] == []
     [group] = (await browser.get(f"bots/{OWN}"))["groups"]
     assert group["chat_id"] == CHAT.id
-    assert len((await browser.get("feed"))["events"]) == 2
     assert (await browser.get(GROUP))["can_change"] is False
     assert await browser.refused("PATCH", GROUP, {"language": "uk"}) == (
         403, "not_admin",
