@@ -194,7 +194,8 @@ async def check_limit(house: "House"):
             f"📈 <b>{today['requests'] / limit:.0%} of the free daily limit "
             "is used</b>\n"
             "After 100% the bots stop until midnight UTC. A paid Cloudflare "
-            "plan removes this limit."
+            "plan removes this limit. You have it already? Set "
+            "<code>doorty_dashboard__request_limit=0</code> and deploy."
         ))
 
 

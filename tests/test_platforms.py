@@ -358,6 +358,45 @@ def test_data_in_the_address_of_the_page(address, inside, kept, taken):
     assert json.loads(result.stdout) == [taken, rest, left]
 
 
+def test_page_knows_the_plan_of_cloudflare():
+    """Bots stop for the rest of the day only on the free plan."""
+    if not shutil.which("node"):
+        pytest.skip("Node.js is not installed")
+    file = PROJECT / "src/doorty/additions/dashboard/pages/parts/house.js"
+    free = [
+        {"today": x, "month": 3_000_000, "limit": 100_000}
+        for x in (0, 57_000, 79_999, 80_000)
+    ]
+    paid = [
+        {"today": 400_000, "month": x, "limit": None}
+        for x in (0, 9_999_999, 10_000_000)
+    ]
+    code = f"""
+        const element = () => (
+          {{ append() {{}}, setAttribute() {{}}, addEventListener() {{}} }});
+        globalThis.document = {{ createElement: element }};
+        const {{ readState }} = await import({json.dumps(file.as_uri())});
+        const lines = {json.dumps(free + paid)}.map((requests) => readState(
+          null, {{ requests, main_bot: {{}}, unguarded: {{}}, can_write: true }},
+        )[1]);
+        console.log(JSON.stringify(lines));
+    """
+    result = subprocess.run(
+        ["node", "--input-type=module", "-e", code],
+        capture_output=True, text=True, check=True,
+    )
+    lines = json.loads(result.stdout)
+    assert [(state, title.split()[0]) for state, title, _ in lines] == [
+        ("ok", "0%"), ("ok", "57%"), ("ok", "79%"), ("bad", "80%"),
+        ("ok", "0%"), ("ok", "99%"), ("wait", "100%"),
+    ]
+    for number, (_, title, text) in enumerate(lines):
+        is_free = number < len(free)
+        assert ("daily requests" in title) == is_free
+        assert ("stop until midnight" in text) == is_free
+        assert ("10 million in 30 days" in text) != is_free
+
+
 def test_secrets_are_not_in_git():
     lines = (PROJECT / ".gitignore").read_text().split("\n")
     assert {".env", ".env.public"} <= {*lines}

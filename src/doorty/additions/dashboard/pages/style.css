@@ -70,7 +70,7 @@ footer{display:flex;flex-wrap:wrap;gap:6px 24px;padding-block:20px 28px;font-siz
 /* one group, one bot */
 .guard{display:flex;gap:20px;align-items:center;background:var(--card);border-radius:22px;padding:16px 24px}.guard .door{width:58px;flex:none}.guard.alarm{box-shadow:inset 0 0 0 3px var(--bad)}
 .pair{display:grid;gap:22px}
-.checks{display:grid;gap:14px}.checks li{display:grid;grid-template-columns:28px 1fr;gap:14px}.why{color:var(--soft)}.checks .row{display:flex;margin-top:8px;color:var(--ink)}
+.checks{display:grid;gap:14px}.checks li{display:grid;grid-template-columns:28px 1fr;gap:14px}.why{color:var(--soft);overflow-wrap:anywhere}.checks .row{display:flex;margin-top:8px;color:var(--ink)}
 .blocks{display:grid;gap:12px}.blocks:empty{display:none}.blocks li{display:flex;flex-wrap:wrap;gap:8px 20px;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:12px}
 .sign{width:28px;height:28px}.sign path{fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}.sign.ok circle{fill:#0f857e}.sign.bad circle{fill:#c23a1c}.sign.wait circle{fill:none;stroke:var(--soft);stroke-width:2;stroke-dasharray:4 3}.sign.wait path{stroke:var(--soft)}
 

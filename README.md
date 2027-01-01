@@ -42,7 +42,7 @@
 |---|---|---|
 | **You need** | A free Cloudflare account, uv and Node.js on your computer | A Linux server with Docker or Podman, a domain |
 | **Address with HTTPS** | You get one | You set up a reverse proxy |
-| **Price** | Free up to 100,000 messages a day in all your groups, then from $5 a month | The price of the server and the domain |
+| **Price** | Free up to 100,000 messages a day in all your groups. Without a daily limit from $5 a month | The price of the server and the domain |
 | **Your own welcome text** | A line in `.env` | A line in `.env` |
 | **Settings of a group** | `/settings` | `/settings` |
 | **Where the data is** | In your Cloudflare account | On your server |

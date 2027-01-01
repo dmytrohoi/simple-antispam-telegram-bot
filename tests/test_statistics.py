@@ -165,9 +165,36 @@ async def test_requests_are_an_estimate(world, monkeypatch):
     await world.send(message=make_message(text="Usual message"))
     browser = await world.sign_in(ADMIN)
     overview = await browser.get("overview")
-    assert overview["requests"] == {"today": 50, "limit": 100_000}
+    assert overview["requests"] == {
+        "today": 50, "month": 50, "limit": 100_000,
+    }
     [group] = (await browser.get("overview/groups"))["groups"]
     assert group["month"]["requests"] == 50
+
+
+async def test_requests_on_workers_paid(world, monkeypatch):
+    """Only the month counts there, and nobody is warned about a stop."""
+    monkeypatch.setenv("doorty_dashboard__request_limit", "0")
+    world.house._read.clear()
+    browser = await world.sign_in(ADMIN)
+
+    async def get_requests():
+        return (await browser.get("overview"))["requests"]
+
+    assert await get_requests() == {"today": 0, "month": 0, "limit": None}
+    await add_problems(world, 0, 200_000)
+    await world.sql(
+        "INSERT INTO stats (day, bot_id, requests) VALUES "
+        "(date('now', '-29 days'), 5, 1000), "
+        # Too old, and the sum of all time
+        "(date('now', '-30 days'), 5, 7), ('', 0, 900000)"
+    )
+    assert await get_requests() == {
+        "today": 200_000, "month": 201_000, "limit": None,
+    }
+    # Not with the timer, it would only write an error to the log
+    await alerts.check_limit(world.house)
+    assert world.get_messages(ADMIN.id) == []
 
 
 async def test_time_of_the_last_update(world):
@@ -844,7 +871,8 @@ async def test_connection_and_limit(world):
     await world.timer("dashboard.connection")
     await world.timer("dashboard.connection")
     assert len(world.get_messages(ADMIN.id)) == 2
-    assert "85% of the free" in world.get_messages(ADMIN.id)[-1]
+    message = world.get_messages(ADMIN.id)[-1]
+    assert "85% of the free" in message and "request_limit=0" in message
     # Telegram is asked only once each time
     assert len(world.telegram.of("GetWebhookInfo")) == 4
 
@@ -1002,7 +1030,9 @@ async def test_all_jobs_together(world, set_time):
 async def test_test_message(world):
     browser = await world.sign_in(ADMIN)
     await browser.call("POST", "overview/test")
-    assert "Messages work" in world.get_messages(ADMIN.id)[-1]
+    message = world.get_messages(ADMIN.id)[-1]
+    # Workers Paid has no daily limit, so the bot does not promise to watch it
+    assert "Messages work" in message and "limit" not in message
     for name in ("SendMessage", "SendChatAction"):
         world.telegram.errors[name] = TelegramForbiddenError
     assert await browser.refused("POST", "overview/test") == (

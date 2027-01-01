@@ -121,8 +121,9 @@ async def get_overview(
                     REMINDER_PAUSE,
                 ),
                 (
-                    ("SELECT COALESCE(SUM(requests), 0) AS today FROM stats "
-                     "WHERE day = date('now')"),
+                    ("SELECT COALESCE(SUM(requests), 0) AS month, "
+                     "COALESCE(SUM(IIF(day = date('now'), requests, 0)), 0) "
+                     "AS today FROM stats WHERE day > date('now', '-30 days')"),
                 ),
                 (
                     f"SELECT {ALL_SUMS} FROM stats WHERE day = ''",
@@ -239,7 +240,7 @@ async def send_test(house: "House", session: "Session") -> Response:
     try:
         await write_to(house, session.user_id, (
             "👋 <b>Messages work</b>\n"
-            "I will write about raids, broken connection and the daily limit, "
+            "I will write about problems, like a raid or a broken connection, "
             "and once a week with a summary."
         ))
     except TEMPORARY_ERRORS:

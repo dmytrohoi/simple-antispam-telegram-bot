@@ -10,6 +10,9 @@ const ERRORS = {
 };
 const why = (error) => ERRORS[error.message] ?? explain(error);
 const HOUR = 3600;
+// Million requests in a month that Workers Paid includes, for all Workers of
+// the account together
+const INCLUDED = 10;
 
 /** A button that says what has happened next to it. */
 function action(page, text, work, look = 'quiet') {
@@ -35,19 +38,23 @@ function action(page, text, work, look = 'quiet') {
 }
 
 /** What needs the owner now: [state, title, explanation]. */
-function readState(page, data) {
+export function readState(page, data) {
   const { webhook } = data.main_bot;
   const isErrorNew = webhook?.last_error_at > Date.now() / 1000 - HOUR;
-  const { today, limit } = data.requests;
-  const used = limit ? Math.round(today / limit * 100) : 0;
+  const { today, month, limit } = data.requests;
+  // Only the free plan has a limit for a day. Never rounded up, 100% means all
+  const used = Math.floor(limit ? today * 100 / limit : month / INCLUDED / 10_000);
   const { total, can_remind: canRemind } = data.unguarded;
   return [
     !webhook ? ['wait', "Couldn't ask Telegram about the main bot", 'Open the page again in a minute.']
       : !webhook.is_set ? ['bad', 'The main bot is not connected', 'We check it every 10 minutes and connect it again.']
         : isErrorNew ? ['bad', "Telegram couldn't reach the main bot", `${ago(webhook.last_error_at)}: “${webhook.last_error}”`]
           : ['ok', 'Telegram reaches the main bot', webhook.waiting ? `${count(webhook.waiting, 'message')} on the way` : 'Nothing is waiting.'],
-    limit && [used >= 80 ? 'bad' : 'ok', `${used}% of the daily requests are used`,
-      `About ${today.toLocaleString('en')} of ${limit.toLocaleString('en')}. After 100% all bots stop until midnight UTC, the paid plan of Cloudflare has no such limit.`],
+    limit
+      ? [used >= 80 ? 'bad' : 'ok', `${used}% of the daily requests are used`,
+        `About ${today.toLocaleString('en')} of ${limit.toLocaleString('en')}. After 100% all bots stop until midnight UTC, Workers Paid has no such limit. You have it already? Set doorty_dashboard__request_limit to 0 and deploy.`]
+      : [used >= 100 ? 'wait' : 'ok', `${used}% of the included requests are used`,
+        `Doorty alone: about ${month.toLocaleString('en')} of ${INCLUDED} million in 30 days. Workers Paid has no daily limit, but the bill can grow, also from processor time.`],
     total ? ['bad', `${count(total, 'group')} without a guard`, [
       'The bot can\'t ban users there. ',
       canRemind ? action(page, `Remind ${count(canRemind, 'group')}`, async () => `Sent to ${count((await call('POST', 'overview/remind')).sent, 'group')}.`)
@@ -59,7 +66,7 @@ function readState(page, data) {
         return 'Sent, look in Telegram.';
       })]
       : ['wait', 'Let the bot write to you', [outside(startLink(data.main_bot), 'Open the bot'),
-        ' and press Start. It tells you about raids, a broken connection and the limit, and sends a summary once a week.']],
+        ' and press Start. It tells you about problems, like a raid or a broken connection, and sends a summary once a week.']],
   ].filter(Boolean);
 }
 

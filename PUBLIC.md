@@ -28,7 +28,7 @@ It is a separate Worker with its own database and its own settings file, so your
 
 ## Set it up
 
-**Have these ready:** a Cloudflare account, and the same tools as for [the usual bot](CLOUDFLARE.md#set-it-up).
+**Have these ready:** a Cloudflare account, best with [Workers Paid](#limits), and the same tools as for [the usual bot](CLOUDFLARE.md#set-it-up).
 
 **Choose the address of the page.** People sign in there, so it is hard to change later:
 
@@ -68,9 +68,10 @@ Open `.env.public`. Git ignores this file, and your usual `.env` is not touched.
 | `doorty_dashboard__client_secret` | The Client Secret from Step 1 |
 | `doorty_multi_bots__token_key` | The output of `openssl rand -base64 32` |
 | `doorty_multi_bots__webhook_key` | The output of `openssl rand -hex 32` |
+| `doorty_dashboard__request_limit` | `0` on Workers Paid. On the free plan leave it out |
 
 > [!IMPORTANT]
-> Save the last two values in your password manager.
+> Save `token_key` and `webhook_key` in your password manager.
 >
 > - Without `token_key` nobody can read the saved tokens, and people have to connect their bots again.
 > - If `webhook_key` changes, connected bots stop until their owners connect them again.
@@ -105,15 +106,20 @@ Now try both ways yourself: press **Add a door**, first with your public bot, th
 
 Put the username of the bot and the address of the page into [website/config.js](website/config.js). After the site is published, its setup section starts with **We run it**, with both ways to start.
 
-**Done.** Open **Whole house** on the page and press Start in the bot. Then it writes to you about raids, a broken connection and the daily limit.
+**Done.** Open **Whole house** on the page and press Start in the bot. Then it writes to you about raids, a broken connection and, on the free plan, the daily limit.
 
 ## Limits
 
 | What | Limit |
 |---|---|
-| **Messages** | The free plan has 100,000 requests a day. **Every message in every group of every connected bot is one request.** For a public bot, plan the [paid plan](https://developers.cloudflare.com/workers/platform/pricing/) from $5 a month: 10 million requests are included, each next million costs $0.30. Then set `doorty_dashboard__request_limit=0` |
+| **Messages** | **Every message in every group of every connected bot is one request.** So take [Workers Paid](https://developers.cloudflare.com/workers/platform/pricing/) for a public bot, from $5 a month. It has no daily limit: 10 million requests a month are included, each next million costs $0.30. Processor time is counted separately |
+| **On the free plan** | 100,000 requests a day. After that all bots stop until midnight UTC. The bot writes to you when 80% are used |
 | **Own bots** | Up to 3 for one person. Only its owner can add a connected bot to groups |
 | **Numbers** | Days are kept for 90 days, the list of events for 7 days. A day starts at midnight UTC |
+
+More about both plans and processor time is in [the guide of the usual bot](CLOUDFLARE.md#limits).
+
+**Have you changed to Workers Paid?** Put `doorty_dashboard__request_limit=0` into `.env.public` and [deploy once more](#update). Then **Whole house** shows requests of 30 days and not a daily limit.
 
 ## What is stored
 

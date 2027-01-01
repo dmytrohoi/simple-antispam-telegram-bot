@@ -63,11 +63,25 @@ Add the bot to your group, then make it an **administrator** with the **Ban user
 
 ## Limits
 
+**Every message in your groups is one request**, because Telegram sends all of them to an administrator. How many you can have depends on the plan of your Cloudflare account:
+
+| | Free plan | [Workers Paid](https://developers.cloudflare.com/workers/platform/pricing/), from $5 a month |
+|---|---|---|
+| **Requests** | 100,000 a day, about 70 messages every minute | No daily limit. 10 million a month are included, each next million costs $0.30 |
+| **After that** | The bot stops until midnight UTC. New people are not muted and get no button. Telegram tries again later, but some of them can stay unchecked | The bot goes on, only the bill grows |
+| **Processor time** | 10 ms for one request. Doorty often needs more, and in our tests Cloudflare allowed it | 30 seconds for one request. 30 million ms a month are included, each next million costs $0.02. Our first 400 runs took 18 ms on average, so these are enough for about 1.7 million requests |
+
+The numbers are for all Workers of your account together.
+
+On Workers Paid, Cloudflare can write to you when the extra costs reach an amount: **Billing** → **Billable Usage** → **Create budget alert**. Don't take a limit in **Spend Management** for that: at this limit Cloudflare stops the bot.
+
+> [!IMPORTANT]
+> Have you changed to Workers Paid? The daily limit is gone, but [deploy once more](#update): a bot that was deployed before keeps the 10 ms.
+
+The rest is the same on both plans:
+
 | What | Limit |
 |---|---|
-| **Messages** | The free plan has 100,000 requests a day, for all Workers of your account together. **Every message in your groups is one request**, because Telegram sends all of them to an administrator. It is about 70 messages every minute, all day |
-| **After the limit** | The bot stops until midnight UTC. New people are not muted and get no button. Telegram tries again later, but some of them can stay unchecked |
-| **More messages** | The [paid plan](https://developers.cloudflare.com/workers/platform/pricing/) costs from $5 a month, with 10 million requests a month included |
 | **Time** | The clock of the bot rings once a minute, because every ring is counted by Cloudflare. A silent person can stay up to a minute longer than you have chosen. If hundreds of them come at once, the last ones stay a bit longer. If Telegram does not answer, the clock tries again after 1, 2, 4, 8 and then every 16 minutes |
 | **Basic groups** | New members can write before they press the button. Telegram mutes people only in supergroups. It is the same on your own server |
 
@@ -116,7 +130,7 @@ The bot stays in your groups, but their settings don't move. Send `/settings` in
 | "Too many attempts" | Wait a minute, then open the address again |
 | The address does not open | Wait a few minutes, a new address does not work at once |
 | The bot leaves the group right away | Add the ID of the person who invited it to `doorty_administrators` and deploy again |
-| The bot worked and then stopped | Check the daily limit in **Metrics**. If it is fine, open the address again: maybe the bot was started in another place |
+| The bot worked and then stopped | On the free plan check the daily limit in **Metrics**, on Workers Paid your own limit in **Billing** → **Spend Management**. If it is fine, open the address again: maybe the bot was started in another place |
 | Something else | Run `uv run --group cloudflare pywrangler tail`, repeat the problem and read what it shows |
 
 Problems inside a group are the same as [on a server](README.md#something-is-wrong).

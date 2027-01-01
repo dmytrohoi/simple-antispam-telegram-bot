@@ -47,8 +47,8 @@ class DashboardSettings(BaseSettings):
         default=100_000,
         ge=0,
         description=(
-            "Requests in a day on the free plan of Cloudflare, 0 if there is "
-            "no limit"
+            "Requests in a day on the free plan of Cloudflare, 0 on Workers "
+            "Paid: it has no daily limit"
         ),
     )
     login_url: str = Field(
