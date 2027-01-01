@@ -92,7 +92,7 @@ The limits of Cloudflare can change, the current ones are [in its documentation]
 ## Keep it safe
 
 - The token is in `.env`. Git ignores this file, don't send it to anybody.
-- The deploy sends only the lines that start with `doorty_`. Cloudflare keeps them as secrets.
+- The deploy sends only the lines that start with `doorty_`, or with `sastb_` from the old version. Cloudflare keeps them as secrets.
 - Turn on two-factor sign-in in Cloudflare. A person with full access to your account can take over the bot.
 - The bot reads only its own commands. It does not store what people write.
 - If the token leaked, send `/revoke` to [@BotFather](https://t.me/BotFather), put the new token into `.env`, deploy and open the address again.
@@ -125,7 +125,7 @@ The bot stays in your groups, but their settings don't move. Send `/settings` in
 
 | What you see | What to do |
 |---|---|
-| "There is no doorty_… in .env" | Fill in this setting and deploy again |
+| "There is no doorty_… in .env" or "Wrong settings in .env" | Fill in or correct this setting and deploy again |
 | "Telegram does not accept the token" | Copy the token again, without spaces, and deploy |
 | "Too many attempts" | Wait a minute, then open the address again |
 | The address does not open | Wait a few minutes, a new address does not work at once |

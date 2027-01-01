@@ -7,7 +7,8 @@ services:
     restart: always
     ports:
       # Only for a reverse proxy on this computer. For a proxy on another one
-      # use "8080:8080" and close the port for everybody else
+      # use the private address of this computer, like "10.0.0.5:8080:8080".
+      # "8080:8080" opens the port for everybody, and ufw does not close it
       - "127.0.0.1:8080:8080"
     volumes:
       - '.docker/app/logs:/opt/app/logs'

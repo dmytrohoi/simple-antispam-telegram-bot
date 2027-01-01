@@ -92,7 +92,7 @@ textarea{resize:vertical;min-height:88px}input[type=range]{width:100%;height:44p
 .hint{font-weight:400;font-size:.94rem}.hint.bad{font-weight:600;background:#b3301c;color:#fff;border-radius:8px;padding:6px 10px}
 .printer{align-self:start}.slot{background:#170b2a;height:22px;border-radius:11px}
 .tape{background:#fff;color:#2a1840;margin:-11px 22px 0;padding:30px 20px 34px;clip-path:polygon(0 0,100% 0,100% calc(100% - 12px),95% 100%,90% calc(100% - 12px),85% 100%,80% calc(100% - 12px),75% 100%,70% calc(100% - 12px),65% 100%,60% calc(100% - 12px),55% 100%,50% calc(100% - 12px),45% 100%,40% calc(100% - 12px),35% 100%,30% calc(100% - 12px),25% 100%,20% calc(100% - 12px),15% 100%,10% calc(100% - 12px),5% 100%,0 calc(100% - 12px))}
-pre{margin:0;font:14px/1.6 ui-monospace,Menlo,monospace}.tape pre{white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:18px}
+code{overflow-wrap:anywhere}pre{margin:0;font:14px/1.6 ui-monospace,Menlo,monospace}.tape pre{white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:18px}
 .feed{animation:feed .45s steps(6)}@keyframes feed{from{transform:translateY(-26px)}}
 .printer{overflow:hidden}
 
@@ -271,12 +271,12 @@ pre{margin:0;font:14px/1.6 ui-monospace,Menlo,monospace}.tape pre{white-space:pr
 
 <section class="floor" id="control"><div class="wrap">
   <h2>Run the door your way</h2>
-  <p style="margin-top:14px">Turn the dial and write your own welcome. The printer gives you the lines for your <code>.env</code> file, and the door upstairs uses them right away.</p>
+  <p style="margin-top:14px">Turn the dial and write your own welcome, the door upstairs uses it right away. The printer gives you the lines for the <code>.env</code> file of your bot. If it already runs, start or deploy it again. Groups with Ukrainian keep the ready texts until you choose English in /settings.</p>
   <div class="desk">
     <div class="box">
       <div class="dial"><svg viewBox="0 0 104 104" aria-hidden="true"><circle cx="52" cy="52" r="48" fill="#fff" stroke="#2a1840" stroke-width="7"/><path id="wedge" fill="#e2492a"/><circle cx="52" cy="52" r="5" fill="#2a1840"/></svg>
         <label for="min"><span>Time to answer: <output id="minOut"></output></span><input id="min" type="range" min="1" max="30" value="5"></label></div>
-      <label for="wel">Welcome message<textarea id="wel" aria-describedby="welHint"></textarea><span class="hint" id="welHint"></span></label>
+      <label for="wel">Welcome message<textarea id="wel" maxlength="1000" aria-describedby="welHint"></textarea><span class="hint" id="welHint"></span></label>
       <label for="btn">Button<input id="btn" type="text" maxlength="60"></label>
     </div>
     <div class="printer"><div class="slot"></div><div class="tape" id="tape"><pre id="env"></pre><button class="big" id="copy">Copy settings</button><p id="addNote" hidden>No server? <a id="addTime"></a>. You can change the rest later with /settings.</p></div></div>
@@ -295,7 +295,7 @@ pre{margin:0;font:14px/1.6 ui-monospace,Menlo,monospace}.tape pre{white-space:pr
   <div class="cloud"><p>You need a free Cloudflare account, and <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, Node.js 22.19 or newer and Git on your computer.</p>
     <p><b>Know the limits:</b> every message in your groups is one request. The free plan takes 100,000 a day, then the bot stops until midnight UTC. Workers Paid has no daily limit: from $5 a month, with 10 million requests a month included.</p>
     <p><a href="https://github.com/dmytrohoi/simple-antispam-telegram-bot/blob/main/CLOUDFLARE.md">Full guide, limits and fixes for Cloudflare</a></p></div>
-  <div class="server"><p>You need a Linux server with Docker or Podman, and a domain that points to it.</p>
+  <div class="server"><p>You need a Linux server with Docker or Podman, and a domain that points to it. With Podman, write <code>podman compose</code> in place of <code>docker compose</code>.</p>
     <p><b>Know the limits:</b> you look after the server, its updates and HTTPS. There is no limit on messages.</p>
     <p><a href="https://github.com/dmytrohoi/simple-antispam-telegram-bot#set-it-up-on-your-server">Full guide and fixes for your server</a></p></div></div>
   <ol class="steps cloud">
@@ -526,14 +526,17 @@ function pile(p){
 }
 for(let i=0;i<15;i++)pile(heap[i%3]);
 // ---- control room
-const q=s=>'"'+s.replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/\n/g,'\\n')+'"';
+// Telegram reads the welcome as HTML, with a wrong < it refuses the message and nobody gets the button
+const html=s=>s.replace(/[&<>$]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',$:'&#36;'})[c]);
+// Docker Compose replaces words after $, but not in single quotes
+const q=s=>{const t=s.replace(/\\/g,'\\\\');return s.includes('$')?`'${t.replace(/'/g,"\\'")}'`:`"${t.replace(/"/g,'\\"').replace(/\n/g,'\\n')}"`};
 function settings(){
-  const n=+$('min').value,w=$('wel').value,bad=/[{}]/.test(w.replaceAll('{user}',''));
+  const n=+$('min').value,w=$('wel').value,b=$('btn').value,rest=w.replaceAll('{user}',''),bad=/[{}]/.test(rest+b);
   $('minOut').textContent=n+(n===1?' minute':' minutes');
   const a=n/30*2*Math.PI-1e-3;$('wedge').setAttribute('d',`M52 52V11A41 41 0 ${a>Math.PI?1:0} 1 ${52+41*Math.sin(a)} ${52-41*Math.cos(a)}Z`);
   $('welHint').className='hint'+(bad?' bad':'');
-  $('welHint').textContent=bad?'Remove the extra { or }. Only {user} can be in braces.':w.includes('{user}')?"{user} becomes the new member's name.":'Add {user} to mention the new member by name.';
-  $('env').textContent=`doorty_default_settings__remove_user_after=${n}\ndoorty_text_templates__welcome_message_text=${q(w)}\ndoorty_text_templates__confirm_button_text=${q($('btn').value)}`;
+  $('welHint').textContent=/[{}]/.test(rest)?'Remove the extra { or }, or the bot uses its own text. Only {user} can be in braces.':bad?'Remove { and } from the button, they work only in the welcome.':w.includes('{user}')?"{user} becomes the new member's name.":'Add {user} to mention the new member by name.';
+  $('env').textContent=`doorty_default_settings__remove_user_after=${n}\ndoorty_text_templates__welcome_message_text=${q(html(w))}\ndoorty_text_templates__confirm_button_text=${q(b)}`;
   if(BOT){$('addTime').href=invite(n);$('addTime').textContent=`Add our bot with ${n} ${n===1?'minute':'minutes'} to answer`}
   $('copy').textContent='Copy settings';if(!busy){clearInterval(tick);left=total();words();clock();if(cur.bot)count(6000);$('no').disabled=false}
 }

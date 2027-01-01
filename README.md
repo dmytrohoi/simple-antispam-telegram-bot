@@ -87,6 +87,8 @@ Open `.env`:
 docker compose -f compose.prod.yml up -d
 ```
 
+With Podman, write `podman compose` in place of `docker compose`, here and below. It needs `podman-compose` or `docker-compose`.
+
 > [!TIP]
 > **It works if** the log says `Webhook set: True`. To see the log, run `docker compose -f compose.prod.yml logs -f`.
 
@@ -148,7 +150,9 @@ These work for groups that did not choose their own settings. Everything here is
 
 The [site](https://do.orty.md/#control) can write the welcome for you. Keep the words in `{}` as they are, the bot replaces them.
 
-These texts are used in groups with English. If you write them in another language, leave the groups on English. The full list is in [templates.py](src/doorty/config/models/templates.py).
+Messages are HTML, so `<b>bold</b>` works. For a plain `<` or `&` write `&lt;` or `&amp;`: if Telegram can't read your welcome, new members get no button and are removed. For `$` write `&#36;`, because Docker replaces the word after it.
+
+These texts are used in groups with English. If you write them in another language, leave the groups on English. A group that is already in Ukrainian shows them after you choose English in `/settings`. The full list is in [templates.py](src/doorty/config/models/templates.py).
 
 The bot also shows your welcome and button after `/start` in a private chat, with the last four texts around them. These are ready in English and Ukrainian. If your welcome is in another language, translate them too.
 
@@ -194,8 +198,9 @@ docker compose -p sastb-prod -f compose.prod.yml down --remove-orphans
 docker compose -f compose.prod.yml up -d --build
 ```
 
-- You don't have to change `.env`, the old names still work.
+- The old names in `.env` still work. Change only an empty `sastb_administrators`, see above.
 - Settings of groups stay, and people who are waiting at the door are still checked.
+- Silent people were banned before, now they can join again. To keep the ban, add `doorty_default_settings__timeout_action=ban`.
 - The address for Telegram is now `/doorty/webhook`. If your proxy sends only `/bots/satb/webhook` to the bot, change it there.
 
 </details>
@@ -213,6 +218,7 @@ This is about your own server. For Cloudflare, look [here](CLOUDFLARE.md#somethi
 | The bot stops at start and mentions `webhook_secret_token` | Delete this line from `.env`, the bot makes the secret itself. `test` is not accepted |
 | The bot leaves the group right away | Add the ID of the person who invited it to `doorty_administrators` |
 | The proxy says `502` after an update | The port is now open only for the same server, see Step 5 |
+| The log says `Permission denied` and the bot starts again and again | SELinux on Fedora or RHEL blocks the two folders. Add `:Z` to both of them under `volumes` in [compose.prod.yml](compose.prod.yml), like `/opt/app/db:Z` |
 | `/settings` does not answer | You need to be an administrator who can ban users |
 | Nothing happens when someone joins | Make the bot an administrator of the group |
 | "Failed to kick" in the chat | Give the bot the **Ban users** right |
