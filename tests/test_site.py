@@ -17,6 +17,8 @@ TEXTS = [
     "No $TON for ${user}, it's $$",
     "&lt; \\$x # \\",
 ]
+# The page warns about {} in a button
+BUTTONS = [text.replace("{user}", "you") for text in TEXTS]
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="needs Node.js")
@@ -24,14 +26,14 @@ def test_texts_arrive_as_typed(tmp_path):
     functions = re.findall(r"^const (?:html|q)=.*$", PAGE.read_text(), re.MULTILINE)
     script = "\n".join([
         *functions,
-        "const texts = JSON.parse(process.argv[1])",
+        "const [texts, buttons] = JSON.parse(process.argv[1])",
         "texts.forEach((x, i) => console.log(`welcome${i}=${q(html(x))}`))",
-        "texts.forEach((x, i) => console.log(`button${i}=${q(x)}`))",
+        "buttons.forEach((x, i) => console.log(`button${i}=${q(x)}`))",
     ])
     env = tmp_path / ".env"
     env.write_text(
         subprocess.run(
-            ["node", "-e", script, json.dumps(TEXTS)],
+            ["node", "-e", script, json.dumps([TEXTS, BUTTONS])],
             check=True,
             capture_output=True,
             text=True,
@@ -39,12 +41,12 @@ def test_texts_arrive_as_typed(tmp_path):
     )
     # Each setting is one line, also with a line break inside
     assert len(env.read_text().splitlines()) == 2 * len(TEXTS)
-    values = dotenv_values(env, interpolate=False)
+    values = dotenv_values(env)
     for number, text in enumerate(TEXTS):
         welcome = values[f"welcome{number}"]
         assert unescape(welcome) == text
         # Telegram refuses other signs, Docker Compose replaces words after $
         assert not re.search(r"[<>$]|&(?!(lt|gt|amp|#36);)", welcome)
-        assert values[f"button{number}"] == text
+        assert values[f"button{number}"] == BUTTONS[number]
     # In single quotes Docker Compose leaves them
     assert "button2='No $TON" in env.read_text()

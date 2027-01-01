@@ -87,10 +87,25 @@ Open `.env`:
 docker compose -f compose.prod.yml up -d
 ```
 
-With Podman, write `podman compose` in place of `docker compose`, here and below. It needs `podman-compose` or `docker-compose`.
-
 > [!TIP]
 > **It works if** the log says `Webhook set: True`. To see the log, run `docker compose -f compose.prod.yml logs -f`.
+
+<details>
+<summary><b>Podman in place of Docker? Read this once</b></summary>
+
+You need Podman 4.7 or newer and [docker-compose](https://docs.docker.com/compose/install/standalone/). Not `podman-compose`: it does not notice when `.env` changes.
+
+Run this once, so that `docker-compose` can talk to Podman, and the bot runs when you are signed out and after a restart of the server:
+
+```bash
+systemctl --user enable --now podman.socket
+systemctl --user enable podman-restart
+sudo loginctl enable-linger $USER
+```
+
+Then write `podman compose` in place of `docker compose`, here and below.
+
+</details>
 
 ### <picture><img src="assets/readme/step-5.svg" alt="Step 5." width="38" align="absmiddle"></picture>&nbsp; Open it for Telegram
 
@@ -150,7 +165,7 @@ These work for groups that did not choose their own settings. Everything here is
 
 The [site](https://do.orty.md/#control) can write the welcome for you. Keep the words in `{}` as they are, the bot replaces them.
 
-Messages are HTML, so `<b>bold</b>` works. For a plain `<` or `&` write `&lt;` or `&amp;`: if Telegram can't read your welcome, new members get no button and are removed. For `$` write `&#36;`, because Docker replaces the word after it.
+Messages are HTML, so `<b>bold</b>` works in them. For a plain `<` or `&` write `&lt;` or `&amp;`: if Telegram can't read your welcome, new members get no button and are removed. For `$` write `&#36;`, because Docker replaces the word after it. Buttons and the two `button_click` texts are not HTML.
 
 These texts are used in groups with English. If you write them in another language, leave the groups on English. A group that is already in Ukrainian shows them after you choose English in `/settings`. The full list is in [templates.py](src/doorty/config/models/templates.py).
 
@@ -218,7 +233,6 @@ This is about your own server. For Cloudflare, look [here](CLOUDFLARE.md#somethi
 | The bot stops at start and mentions `webhook_secret_token` | Delete this line from `.env`, the bot makes the secret itself. `test` is not accepted |
 | The bot leaves the group right away | Add the ID of the person who invited it to `doorty_administrators` |
 | The proxy says `502` after an update | The port is now open only for the same server, see Step 5 |
-| The log says `Permission denied` and the bot starts again and again | SELinux on Fedora or RHEL blocks the two folders. Add `:Z` to both of them under `volumes` in [compose.prod.yml](compose.prod.yml), like `/opt/app/db:Z` |
 | `/settings` does not answer | You need to be an administrator who can ban users |
 | Nothing happens when someone joins | Make the bot an administrator of the group |
 | "Failed to kick" in the chat | Give the bot the **Ban users** right |

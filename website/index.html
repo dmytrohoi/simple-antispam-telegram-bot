@@ -271,7 +271,7 @@ code{overflow-wrap:anywhere}pre{margin:0;font:14px/1.6 ui-monospace,Menlo,monosp
 
 <section class="floor" id="control"><div class="wrap">
   <h2>Run the door your way</h2>
-  <p style="margin-top:14px">Turn the dial and write your own welcome, the door upstairs uses it right away. The printer gives you the lines for the <code>.env</code> file of your bot. If it already runs, start or deploy it again. Groups with Ukrainian keep the ready texts until you choose English in /settings.</p>
+  <p style="margin-top:14px">Turn the dial and write your own welcome, the door upstairs uses it right away. The printer gives you the lines for the <code>.env</code> file of your bot. If it already runs, repeat <code>up -d</code> or <code>deploy</code> from the steps below. Groups that have their own time or Ukrainian texts keep them, you can change both with /settings.</p>
   <div class="desk">
     <div class="box">
       <div class="dial"><svg viewBox="0 0 104 104" aria-hidden="true"><circle cx="52" cy="52" r="48" fill="#fff" stroke="#2a1840" stroke-width="7"/><path id="wedge" fill="#e2492a"/><circle cx="52" cy="52" r="5" fill="#2a1840"/></svg>
@@ -295,7 +295,7 @@ code{overflow-wrap:anywhere}pre{margin:0;font:14px/1.6 ui-monospace,Menlo,monosp
   <div class="cloud"><p>You need a free Cloudflare account, and <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, Node.js 22.19 or newer and Git on your computer.</p>
     <p><b>Know the limits:</b> every message in your groups is one request. The free plan takes 100,000 a day, then the bot stops until midnight UTC. Workers Paid has no daily limit: from $5 a month, with 10 million requests a month included.</p>
     <p><a href="https://github.com/dmytrohoi/simple-antispam-telegram-bot/blob/main/CLOUDFLARE.md">Full guide, limits and fixes for Cloudflare</a></p></div>
-  <div class="server"><p>You need a Linux server with Docker or Podman, and a domain that points to it. With Podman, write <code>podman compose</code> in place of <code>docker compose</code>.</p>
+  <div class="server"><p>You need a Linux server with Docker or Podman, and a domain that points to it. Podman needs one more step, it is in the full guide.</p>
     <p><b>Know the limits:</b> you look after the server, its updates and HTTPS. There is no limit on messages.</p>
     <p><a href="https://github.com/dmytrohoi/simple-antispam-telegram-bot#set-it-up-on-your-server">Full guide and fixes for your server</a></p></div></div>
   <ol class="steps cloud">
@@ -535,7 +535,7 @@ function settings(){
   $('minOut').textContent=n+(n===1?' minute':' minutes');
   const a=n/30*2*Math.PI-1e-3;$('wedge').setAttribute('d',`M52 52V11A41 41 0 ${a>Math.PI?1:0} 1 ${52+41*Math.sin(a)} ${52-41*Math.cos(a)}Z`);
   $('welHint').className='hint'+(bad?' bad':'');
-  $('welHint').textContent=/[{}]/.test(rest)?'Remove the extra { or }, or the bot uses its own text. Only {user} can be in braces.':bad?'Remove { and } from the button, they work only in the welcome.':w.includes('{user}')?"{user} becomes the new member's name.":'Add {user} to mention the new member by name.';
+  $('welHint').textContent=/[{}]/.test(rest)?'Remove the extra { or }, or this text will not work. Only {user} can be in braces.':bad?'Remove { and } from the button, they work only in the welcome.':w.includes('{user}')?"{user} becomes the new member's name.":'Add {user} to mention the new member by name.';
   $('env').textContent=`doorty_default_settings__remove_user_after=${n}\ndoorty_text_templates__welcome_message_text=${q(html(w))}\ndoorty_text_templates__confirm_button_text=${q(b)}`;
   if(BOT){$('addTime').href=invite(n);$('addTime').textContent=`Add our bot with ${n} ${n===1?'minute':'minutes'} to answer`}
   $('copy').textContent='Copy settings';if(!busy){clearInterval(tick);left=total();words();clock();if(cur.bot)count(6000);$('no').disabled=false}
