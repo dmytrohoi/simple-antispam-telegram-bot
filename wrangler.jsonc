@@ -1,0 +1,34 @@
+{
+  // The bot on Cloudflare, see CLOUDFLARE.md. Your own server does not use it
+  "name": "doorty",
+  // Wrangler takes all Python files from the folder of this one
+  "main": "src/worker.py",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["python_workers"],
+  // The free address, https://doorty.<your name>.workers.dev
+  "workers_dev": true,
+  "preview_urls": false,
+  "d1_databases": [{ "binding": "DB", "database_name": "doorty", "migrations_dir": "src/doorty/migrations" }],
+  // One object for each group, and one clock for all of them. Nobody can call
+  // them from the internet
+  "durable_objects": {
+    "bindings": [
+      { "name": "GUARD", "class_name": "GroupGuard" },
+      { "name": "CLOCK", "class_name": "Clock" }
+    ],
+    // After a deploy all objects start again with the new code. Else a busy one
+    // keeps the old code for 5 minutes and does not understand the others
+    "code_update_strategy": { "mode": "immediate" }
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["GroupGuard"] },
+    { "tag": "v2", "new_sqlite_classes": ["Clock"] }
+  ],
+  "ratelimits": [{ "name": "VISIT_LIMIT", "namespace_id": "4201", "simple": { "limit": 20, "period": 60 } }],
+  // Keep them like this, addresses of requests to Telegram have bot tokens
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "invocation_logs": false },
+    "traces": { "enabled": false }
+  }
+}

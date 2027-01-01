@@ -1,0 +1,554 @@
+/// Doorty teaser. A guest presses the button and joins the party. A robot stays silent, and the camera falls with it.
+namespace bloodshot.mine_doorty_teaser_8a0344
+
+// ---- the script, in milliseconds. `pace` stretches all of it
+
+priv const KNOCK: [u64; 2] = [260, 480]
+priv const PRESS: u64 = 1700
+priv const DOOR_OPENS: u64 = 1950
+priv const GUEST_GOES: u64 = 2200
+priv const DOOR_SHUTS: u64 = 3000
+priv const CUT_IN: u64 = 3250
+priv const GUEST_IS_IN: u64 = 3820
+priv const LINE2: u64 = 2350
+priv const CUT_BACK: u64 = 4600
+priv const ROBOT_COMES: u64 = 4700
+priv const LINE3: u64 = 5000
+priv const ASKED: u64 = 5650
+priv const TIME_IS_UP: u64 = 7500
+priv const TRAP: u64 = 7580
+priv const FALL: u64 = 7700
+priv const FALL_MS: u64 = 1200
+priv const LANDED: u64 = 8900
+priv const NAME: u64 = 9150
+priv const TAGLINE: u64 = 9600
+priv const END: u64 = 12000
+
+// ---- the stage, in units of the site. art.py makes the pictures with the same boxes
+
+priv const W: f32 = 540.0
+priv const H: f32 = 960.0
+priv const ZOOM: f32 = 1.22
+priv const GROUND: f32 = 438.0
+priv const FEET: f32 = 432.0
+priv const HOLE: f32 = 130.0
+priv const DOORWAY: f32 = 293.0
+/// The middle of the robot when it lies on the pile, and the lowest line of the last picture.
+priv const HEAP: f32 = 1782.0
+priv const BOTTOM: f32 = 1984.0
+priv const SECONDS: f32 = 300.0
+
+priv const TITLE: u8 = 16u8
+priv const TEXT: u8 = 17u8
+
+priv const WORLD: u32 = 1u32
+priv const GUEST: u32 = 2u32
+priv const TARAS: u32 = 3u32
+priv const AMINA: u32 = 4u32
+priv const IVAN: u32 = 5u32
+priv const ROBOT: u32 = 6u32
+priv const DOOR: u32 = 7u32
+priv const PUPIL: u32 = 8u32
+priv const FLAT: u32 = 9u32
+priv const SMILE: u32 = 10u32
+priv const OH: u32 = 11u32
+priv const PILE: u32 = 12u32
+priv const LOGO: u32 = 13u32
+
+priv fn rgb(r: u8, g: u8, b: u8) -> ui.Color { ui.Color.srgb(r, g, b, 1.0) }
+priv fn sky() -> ui.Color { rgb(255u8, 194u8, 26u8) }
+priv fn ink() -> ui.Color { rgb(42u8, 24u8, 64u8) }
+priv fn cellar() -> ui.Color { rgb(23u8, 11u8, 42u8) }
+priv fn cream() -> ui.Color { rgb(255u8, 244u8, 214u8) }
+priv fn teal() -> ui.Color { rgb(20u8, 163u8, 154u8) }
+priv fn red() -> ui.Color { rgb(226u8, 73u8, 42u8) }
+
+// ---- words
+
+priv struct Words {
+    lines: Vec<str>
+    button: str
+    name: str
+    tagline: str
+    pace: f64
+    silent: bool
+}
+
+priv struct Row { text: str, w: f32, pt: f32 }
+
+/// A text in rows that are as large as the room allows.
+priv struct Phrase {
+    rows: Vec<Row>
+    tb: bloodshot.TypeBox
+    track: f32
+    at: u64
+    out: u64
+}
+
+priv fn text(mut p: bloodshot.FilmParams, name: str, initial: str, help: str) -> str fails { bloodshot.Error } {
+    let got = p.text(bloodshot.TextParam { name: name.clone(), initial: initial.clone(), min_bytes: 1, max_bytes: 120, help: help.clone() })?
+    if got.trim().len == 0 { fail bloodshot.err(bloodshot.ErrorKind.Cli, "$name is empty") }
+    got
+}
+
+priv fn controls(mut p: bloodshot.FilmParams) -> Words fails { bloodshot.Error } {
+    let one = text(mut p, "line1", "New members knock first.", "The guest waits at the door")?
+    let two = text(mut p, "line2", "Press the button, come in.", "The guest comes in")?
+    let three = text(mut p, "line3", "Stay silent…", "The robot does not answer")?
+    let button = text(mut p, "button", "I'm not a bot", "The button of the bot")?
+    let name = text(mut p, "name", "Doorty", "The name at the end")?
+    let tagline = text(mut p, "tagline", "Antispam bot for Telegram groups", "Small line under the name")?
+    let pace = p.float(bloodshot.FloatParam {
+        name: "pace", initial: 1.0, min: 0.6, max: 1.4, help: "Below 1 is slower: more time to read. Above 1 is faster"
+    })?
+    let silent = p.boolean(bloodshot.BoolParam { name: "silent", initial: false, domain: .Audio, help: "No sound" })?
+    Words { lines: [move one, move two, move three], button: move button, name: move name, tagline: move tagline, pace, silent }
+}
+
+priv fn wide(s: str, pt: f32, font: bloodshot.FaceTable, track: f32) -> f32 {
+    let n = s.grapheme_count()
+    font.advance(s, pt) + if n > 1 { (n - 1).to_f32() * track * pt } else { 0.0 }
+}
+
+priv fn row(s: str, pt: f32, font: bloodshot.FaceTable, track: f32) -> Row { Row { text: s.clone(), w: wide(s, pt, font, track), pt } }
+
+/// A font of ours. The studio measures only English letters and simple signs: another one would land at a wrong place.
+priv fn load(path: str, slot: u8, texts: [str]) -> bloodshot.FaceTable needs { bloodshot.TextHost } fails { bloodshot.Error } {
+    if !bloodshot.register_font_file(path, slot) { fail bloodshot.err(bloodshot.ErrorKind.Cli, "$path is missing, run art.py") }
+    let .Some(font) = bloodshot.FaceTable.measure(slot) else { fail bloodshot.err(bloodshot.ErrorKind.Cli, "$path cannot be measured") }
+    for s in texts { if !font.covers(s) { fail bloodshot.err(bloodshot.ErrorKind.Cli, "only English letters and simple signs work here, and ' instead of a curly apostrophe: $s") } }
+    font
+}
+
+/// One row for a place of a fixed width: smaller if needed, but never too small to read.
+priv fn fitted(s: str, max_pt: f32, min_pt: f32, font: bloodshot.FaceTable, room: f32) -> Row fails { bloodshot.Error } {
+    let pt = max_pt
+    while pt >= min_pt {
+        if wide(s, pt, font, 0.0) <= room { return row(s, pt, font, 0.0) }
+        pt -= 0.5
+    }
+    fail bloodshot.err(bloodshot.ErrorKind.Cli, "too long for the message of the bot, make it shorter: $s")
+}
+
+/// The largest size from `max_pt` down at which `s` fits in `room` points and `max_rows` rows.
+priv fn phrase(s: str, font: bloodshot.FaceTable, track: f32, max_pt: f32, max_rows: u64, room: f32, at: u64, out: u64) -> Phrase
+    needs { bloodshot.TextHost } fails { bloodshot.Error }
+{
+    let pt = max_pt
+    while pt >= 18.0 {
+        let lines: Vec<str> = []
+        let line = ""
+        let fits = true
+        for word in s.split(" ") {
+            if wide(word, pt, font, track) > room { fits = false }
+            let longer = if line.len > 0 { "$line $word" } else { word.clone() }
+            if line.len > 0 && wide(longer, pt, font, track) > room {
+                lines.push(move line)
+                line = word.clone()
+            } else {
+                line = move longer
+            }
+        }
+        lines.push(move line)
+        if fits && lines.len() <= max_rows {
+            let rows: Vec<Row> = []
+            for l in lines { rows.push(row(l, pt, font, track)) }
+            return Phrase { rows: move rows, tb: bloodshot.TypeBox.measure(pt, font.face), track, at, out }
+        }
+        pt -= 1.0
+    }
+    fail bloodshot.err(bloodshot.ErrorKind.Cli, "too long, make it shorter: $s")
+}
+
+// ---- movement
+
+priv fn go(t: u64, at: u64, dur: u64, ease: bloodshot.Ease) -> f32 {
+    let (u, _) = bloodshot.ease_eval(ease, bloodshot.ramp(t, bloodshot.ms(at), bloodshot.ms(dur)))
+    u
+}
+priv fn pan() -> bloodshot.Ease { bloodshot.Ease.Bezier { x1: 0.55, y1: 0.0, x2: 0.25, y2: 1.0 } }
+priv fn mix(a: f32, b: f32, u: f32) -> f32 { a + (b - a) * u }
+priv fn wave(t: u64, period: f32, phase: f32) -> f32 {
+    std.f32.sin((t.to_f64() / 1_000_000.0).to_f32() / period * 2.0 * std.f32.PI + phase)
+}
+/// 0 at both ends, 1 in the middle.
+priv fn hop(t: u64, at: u64, dur: u64) -> f32 { std.f32.sin(bloodshot.ramp(t, bloodshot.ms(at), bloodshot.ms(dur)) * std.f32.PI) }
+
+@derive(Copy)
+priv struct Cam { x: f32, y: f32, s: f32 }
+
+priv fn Cam.sx(c: Cam, x: f32) -> f32 { (x - c.x) * c.s + W * 0.5 }
+priv fn Cam.sy(c: Cam, y: f32) -> f32 { (y - c.y) * c.s + H * 0.5 }
+priv fn Cam.rect(c: Cam, x: f32, y: f32, w: f32, h: f32) -> ui.Rect { ui.Rect.new(c.sx(x), c.sy(y), w * c.s, h * c.s) }
+
+/// Is the cut at `at` behind us? A pace other than 1 can round the time down by a hair.
+priv fn past(t: u64, at: u64) -> bool { t + 1000 >= bloodshot.ms(at) }
+
+/// The door, a cut to the party, a cut back to the door, then down together with the robot.
+/// No pans and no shaking: they flashed 8 times a second, 3 are allowed. After a change of movement measure the
+/// finished film again: studio.py tool qa --video out/doorty-teaser.mp4 --hold 10.2..12.0
+priv fn camera(t: u64) -> Cam {
+    if past(t, CUT_IN) && !past(t, CUT_BACK) {
+        let s: f32 = 1.4
+        return Cam { x: 500.0, y: GROUND - 320.0 / s, s }
+    }
+    let u = bloodshot.ramp(t, bloodshot.ms(FALL), bloodshot.ms(FALL_MS))
+    let fall = u * u
+    let x = mix(226.0, HOLE, go(t, FALL - 60, 1100, pan()))
+    let s = ZOOM * (1.0 + 0.07 * go(t, ASKED, TIME_IS_UP - ASKED, bloodshot.Ease.Linear) * (1.0 - fall))
+    Cam { x, y: mix(GROUND - 320.0 / s, BOTTOM - 480.0 / ZOOM, fall) + 9.0 * hop(t, LANDED, 280), s }
+}
+
+pub struct Teaser {
+    priv lines: Vec<Phrase>
+    priv name: Phrase
+    priv tagline: Phrase
+    priv button: Row
+    priv maker: Row
+    priv left: Row
+    priv digits: Vec<Row>
+    priv tb_button: bloodshot.TypeBox
+    priv tb_maker: bloodshot.TypeBox
+    priv tb_small: bloodshot.TypeBox
+    priv title: bloodshot.FaceTable
+    priv text: bloodshot.FaceTable
+    priv pace: f64
+}
+
+/// Part of a picture inside of `window` and the canvas.
+priv fn cut(mut stage: bloodshot.Stage, slot: u32, rect: ui.Rect, window: ui.Rect) {
+    let x0 = std.num.max<f32>(0.0, window.x)
+    let y0 = std.num.max<f32>(0.0, window.y)
+    let x1 = std.num.min<f32>(W, window.x + window.w)
+    let y1 = std.num.min<f32>(H, window.y + window.h)
+    if x1 <= x0 || y1 <= y0 { return }
+    stage.image_clipped(slot, rect, ui.Rect.new(x0, y0, x1 - x0, y1 - y0), 1.0, false)
+}
+
+@derive(Copy)
+priv struct Pose { x: f32, y: f32, turn: f32 = 0.0, tall: f32 = 1.0, pivot: f32 = 0.0 }
+
+/// A person or a robot in a layer of its own. `half` is half the width of its picture.
+priv fn actor(mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, slot: u32, half: f32, c: Cam, p: Pose) {
+    let x = c.sx(p.x)
+    let y = c.sy(p.y)
+    if x < -120.0 || x > W + 120.0 || y < -120.0 || y > H + 320.0 { return }
+    stage.bleed_begin(v)
+    stage.layer_begin(v, bloodshot.gpu.LayerTransform {
+        anchor_x: x, anchor_y: y - p.pivot * c.s, rotate_deg: p.turn, sx: 2.0 - p.tall, sy: p.tall
+    })
+    stage.image(slot, ui.Rect.new(x - half * c.s, y - 156.0 * c.s, 2.0 * half * c.s, 162.0 * c.s), 1.0)
+    stage.layer_end(v)
+    stage.bleed_end(v)
+}
+
+priv fn Phrase.show(
+    p: Phrase, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, key: str, font: bloodshot.FaceTable, middle: f32, centered: bool, color: ui.Color, t: u64,
+) {
+    if t < bloodshot.ms(p.at) || t > bloodshot.ms(p.out) { return }
+    // The first line is half way in at once: a chat shows that picture.
+    let lead = if p.at == 0 { bloodshot.ms(420) } else { 0u64 }
+    let gone = go(t, p.out - 240, 220, bloodshot.Ease.exit())
+    let step = p.tb.pt * 1.08
+    let top = middle - step * (p.rows.len() - 1).to_f32() * 0.5
+    for i in 0..p.rows.len() {
+        let .Some(line) = p.rows.get_view(i) else { continue }
+        let u = go(t + lead, p.at + i * 80, 480, bloodshot.Ease.snap())
+        let a = bloodshot.ramp(t + lead, bloodshot.ms(p.at + i * 80), bloodshot.ms(120)) * (1.0 - bloodshot.ramp(t, bloodshot.ms(p.out - 200), bloodshot.ms(180)))
+        let x = if centered { (W - line.w) * 0.5 } else { 40.0 }
+        let y = top + step * i.to_f32() - p.tb.cap_mid_rel + 34.0 * (1.0 - u) - 26.0 * gone
+        let style = bloodshot.TypeStyle.new(p.tb.pt, font.face, ui.Color { a, ..color }).tracking(p.track)
+        font.type_line(mut v, mut stage, "$key$i", line.text, x, y, style, 0.0, 0u64)
+    }
+}
+
+priv fn label(
+    mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, key: str, font: bloodshot.FaceTable, r: Row, tb: bloodshot.TypeBox, x: f32, middle: f32, color: ui.Color,
+) {
+    font.draw_text(mut v, mut stage, key, r.text, x, middle - tb.cap_mid_rel, tb.pt, color, 0.0, 0u64)
+}
+
+/// The message of the bot: who asks, the time that is left, the button. Drawn at one place, moved as a layer.
+priv fn Teaser.bubble(r: Teaser, mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, c: Cam, t: u64, on: f32, grow: f32, left: f32, pressed: f32) {
+    if on < 0.01 { return }
+    let z = ZOOM
+    let (tip_x, tip_y) = (W * 0.5, H * 0.5)
+    let k = grow * c.s / z
+    stage.layer_begin(v, bloodshot.gpu.LayerTransform {
+        anchor_x: tip_x, anchor_y: tip_y, sx: k, sy: k, opacity: on, tx: c.sx(HOLE) - tip_x, ty: c.sy(278.0) - tip_y
+    })
+    let white = rgb(255u8, 255u8, 255u8)
+    let w = 216.0 * z
+    let h = 122.0 * z
+    let x = tip_x - w * 0.5
+    let y = tip_y - 18.0 * z - h
+    let tail: [ui.canvas.Pt; 3] = [
+        ui.canvas.Pt { x: tip_x - 2.0 * z, y: y + h - 1.0 }, ui.canvas.Pt { x: tip_x + 20.0 * z, y: y + h - 1.0 }, ui.canvas.Pt { x: tip_x, y: tip_y }
+    ]
+    stage.fill_polygon(tail, white, 1.0)
+    let _ = bloodshot.draw_panel_spec(mut v, "bubble", ui.Rect.new(x, y, w, h), bloodshot.PanelSpec { radius: 17.0 * z, fill: white })
+    let pad = 14.0 * z
+    let head = y + 23.0 * z
+    label(mut v, mut stage, "maker", r.text, r.maker, r.tb_maker, x + pad, head, rgb(58u8, 26u8, 122u8))
+    // The clock has a fixed cell for each digit, so nothing jumps
+    let secs = (left + 0.5).to_u64()
+    let cell = r.tb_small.pt * 0.63
+    let from = x + w - pad - r.left.w - cell * 3.0 - cell * 0.5
+    label(mut v, mut stage, "left", r.text, r.left, r.tb_small, x + w - pad - r.left.w, head, ink())
+    let marks: [u64; 4] = [secs / 60, 10, secs % 60 / 10, secs % 60 % 10]
+    let at = from
+    for i in 0..4 {
+        let .Some(d) = r.digits.get_view(marks[i]) else { continue }
+        let room = if i == 1 { cell * 0.5 } else { cell }
+        label(mut v, mut stage, "clock$i", r.text, d, r.tb_small, at, head, ink())
+        at += room
+    }
+    let bar = ui.Rect.new(x + pad, y + 40.0 * z, w - pad * 2.0, 7.0 * z)
+    let _ = bloodshot.draw_panel_spec(mut v, "bar", bar, bloodshot.PanelSpec { radius: 3.5 * z, fill: rgb(234u8, 226u8, 247u8) })
+    let rest = ui.Rect.new(bar.x, bar.y, std.num.max<f32>(bar.h, bar.w * left / SECONDS), bar.h)
+    let _ = bloodshot.draw_panel_spec(mut v, "time", rest, bloodshot.PanelSpec { radius: 3.5 * z, fill: ui.Color { a: ui.clamp01(left / 60.0), ..red() } })
+    let dip = 4.0 * hop(t, PRESS, 240)
+    let key = ui.Rect.new(x + pad + dip, y + 60.0 * z + dip, w - pad * 2.0 - dip * 2.0, 48.0 * z - dip * 2.0)
+    let _ = bloodshot.draw_panel_spec(mut v, "key", key, bloodshot.PanelSpec { radius: 12.0 * z, fill: bloodshot.mix_color(ink(), rgb(11u8, 96u8, 91u8), pressed) })
+    let ring = go(t, PRESS, 420, bloodshot.Ease.snap())
+    if ring > 0.02 && ring < 0.99 {
+        let q = 26.0 * z * ring
+        let _ = bloodshot.draw_panel_spec(mut v, "ring", ui.Rect.new(tip_x - q, key.y + key.h * 0.5 - q, q * 2.0, q * 2.0),
+            bloodshot.PanelSpec { radius: q, fill: ui.Color { a: 0.16 * (1.0 - ring), ..white } })
+    }
+    label(mut v, mut stage, "press", r.text, r.button, r.tb_button, tip_x - r.button.w * 0.5, key.y + key.h * 0.5, white)
+    stage.layer_end(v)
+}
+
+/// Half of the trapdoor. It turns on its outer end.
+priv fn flap(mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, key: str, c: Cam, x: f32, hinge: f32, turn: f32) {
+    let rect = c.rect(x, 436.0, 52.0, 9.0)
+    if rect.y < -90.0 || rect.y > H { return }
+    stage.bleed_begin(v)
+    stage.layer_begin(v, bloodshot.gpu.LayerTransform { anchor_x: c.sx(hinge), anchor_y: rect.y + rect.h * 0.5, rotate_deg: turn })
+    let _ = bloodshot.draw_panel_spec(mut v, key, rect, bloodshot.PanelSpec { fill: red() })
+    stage.layer_end(v)
+    stage.bleed_end(v)
+}
+
+priv fn door(v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, c: Cam, t: u64) {
+    let open = go(t, DOOR_OPENS, 260, bloodshot.Ease.snap()) * (1.0 - go(t, DOOR_SHUTS, 200, bloodshot.Ease.exit()))
+    let leaf = c.rect(252.0, 262.0, 82.0, 176.0)
+    if leaf.y > H || leaf.y + leaf.h < 0.0 { return }
+    stage.bleed_begin(v)
+    stage.layer_begin(v, bloodshot.gpu.LayerTransform { anchor_x: leaf.x, anchor_y: leaf.y, sx: 1.0 - 0.86 * open })
+    stage.image(DOOR, leaf, 1.0)
+    stage.layer_end(v)
+    stage.bleed_end(v)
+}
+
+/// Doorty itself: the face over the door looks at whoever comes.
+priv fn face(mut stage: bloodshot.Stage, c: Cam, all: ui.Rect, t: u64) {
+    let inside = go(t, GUEST_GOES + 200, 500, pan()) * (1.0 - go(t, CUT_BACK, 60, pan()))
+    let down = go(t, TRAP, 160, bloodshot.Ease.snap())
+    let x = 293.0 + mix(-5.0, 4.0, inside)
+    let y = 221.0 + mix(2.0, 5.0, down)
+    cut(mut stage, PUPIL, c.rect(x - 21.0, y - 5.0, 10.0, 10.0), all)
+    cut(mut stage, PUPIL, c.rect(x + 11.0, y - 5.0, 10.0, 10.0), all)
+    let mouth = if t >= bloodshot.ms(TIME_IS_UP) { OH } else if t >= bloodshot.ms(PRESS + 80) && !past(t, CUT_BACK) { SMILE } else { FLAT }
+    cut(mut stage, mouth, c.rect(279.0, 230.0, 28.0, 16.0), all)
+}
+
+/// Everybody behind the big window. They jump when the guest arrives.
+priv fn party(mut stage: bloodshot.Stage, c: Cam, t: u64) {
+    let window = c.rect(352.0, 200.0, 312.0, 238.0)
+    let who: [u32; 4] = [TARAS, AMINA, IVAN, GUEST]
+    let spot: [f32; 4] = [484.0, 554.0, 624.0, 412.0]
+    for i in 0..4 {
+        if i == 3 && !past(t, CUT_IN) { continue }
+        let x = if i == 3 { mix(314.0, spot[3], go(t, CUT_IN + 50, 520, bloodshot.Ease.QuadOut)) } else { spot[i] }
+        let n = i.to_f32()
+        let beat = wave(t, 2000.0, n * 0.9).abs() * 5.0
+        let cheer = hop(t, GUEST_IS_IN + i * 60, 340) * 24.0
+        cut(mut stage, who[i], c.rect(x - 48.0, FEET - 156.0 - beat - cheer, 96.0, 162.0), window)
+    }
+}
+
+impl bloodshot.Painter for Teaser {
+    fn draw(r: Teaser, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        let t = (sample.t_ns.to_f64() * r.pace).to_u64()
+        let c = camera(t)
+        let all = ui.Rect.new(0.0, 0.0, W, H)
+        let root = v.style(ui.Style { bg: .Some(if c.y < 600.0 { sky() } else { cellar() }) })
+        v.stack("root", ui.Box { style: root, w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
+            cut(mut stage, WORLD, c.rect(-130.0, -270.0, 880.0, 2280.0), all)
+            face(mut stage, c, all, t)
+            party(mut stage, c, t)
+            let jolt = 6.0 * hop(t, LANDED, 220)
+            cut(mut stage, PILE, c.rect(-160.0, 1740.0 + jolt, 580.0, 250.0), all)
+
+            // The guest: two knocks, then in. The door opens behind them and shuts in front of them
+            if t < bloodshot.ms(DOOR_SHUTS) { door(v, mut stage, c, t) }
+            if t < bloodshot.ms(DOOR_SHUTS + 260) {
+                let walk = go(t, GUEST_GOES, 720, bloodshot.Ease.QuadInOut)
+                let step = if walk > 0.0 && walk < 1.0 { wave(t, 360.0, 0.0) } else { 0.0 }
+                let knock = hop(t, KNOCK[0], 170) + hop(t, KNOCK[1], 170)
+                actor(mut v, mut stage, GUEST, 48.0, c, Pose {
+                    x: mix(HOLE, DOORWAY, walk), y: FEET - step.abs() * 6.0 - knock * 7.0, turn: step * 3.0 + knock * 4.0
+                })
+            }
+            if t >= bloodshot.ms(DOOR_SHUTS) { door(v, mut stage, c, t) }
+            let drop = go(t, TRAP, 170, bloodshot.Ease.exit()) * 82.0
+            flap(mut v, mut stage, "flap_l", c, 78.0, 78.0, drop)
+            flap(mut v, mut stage, "flap_r", c, 130.0, 182.0, -drop)
+
+            // The robot: walks in, waits, hangs in the air for a moment, falls, lands on the others
+            if t >= bloodshot.ms(ROBOT_COMES) {
+                let walk = go(t, ROBOT_COMES, 850, bloodshot.Ease.QuadOut)
+                let step = if walk < 1.0 { wave(t, 300.0, 0.0) } else { 0.0 }
+                let u = bloodshot.ramp(t, bloodshot.ms(FALL), bloodshot.ms(FALL_MS))
+                let bounce = hop(t, LANDED, 320) * 24.0
+                let turn = mix(0.0, 74.0, go(t, FALL + 150, FALL_MS - 150, bloodshot.Ease.Bezier { x1: 0.5, y1: 0.0, x2: 0.9, y2: 0.7 })) + 14.0 * go(t, LANDED, 420, bloodshot.Ease.QuadOut)
+                actor(mut v, mut stage, ROBOT, 56.0, c, Pose {
+                    x: mix(-170.0, HOLE, walk), y: mix(FEET, HEAP + 74.0, u * u) - step.abs() * 5.0 - bounce
+                    turn: step * 4.0 + turn, tall: 1.0 + 0.05 * hop(t, TRAP, 240), pivot: 74.0
+                })
+            }
+
+            let asks = go(t, ASKED, 320, bloodshot.Ease.snap())
+            let first = 1.0 - bloodshot.ramp(t, bloodshot.ms(DOOR_OPENS), bloodshot.ms(160))
+            let second = bloodshot.ramp(t, bloodshot.ms(ASKED), bloodshot.ms(120)) * (1.0 - bloodshot.ramp(t, bloodshot.ms(TIME_IS_UP + 60), bloodshot.ms(140)))
+            if t < bloodshot.ms(LINE2) {
+                // Dark again before the bubble fades, or its words get hard to read
+                let pressed = bloodshot.ramp(t, bloodshot.ms(PRESS), bloodshot.ms(70)) * (1.0 - bloodshot.ramp(t, bloodshot.ms(PRESS + 150), bloodshot.ms(95)))
+                r.bubble(mut v, mut stage, c, t, first, 1.0, SECONDS - 4.0 * bloodshot.ramp(t, 0u64, bloodshot.ms(PRESS)), pressed)
+            } else {
+                let left = SECONDS * (1.0 - bloodshot.ramp(t, bloodshot.ms(ASKED + 200), bloodshot.ms(TIME_IS_UP - ASKED - 200)))
+                r.bubble(mut v, mut stage, c, t, second, mix(0.7, 1.0, asks), left, 0.0)
+            }
+
+            stage.layer_begin(v, bloodshot.gpu.LayerTransform.identity())
+            for i in 0..r.lines.len() {
+                let .Some(line) = r.lines.get_view(i) else { continue }
+                line.show(mut v, mut stage, "line${i}_", r.title, 226.0, false, ink(), t)
+            }
+            if t >= bloodshot.ms(NAME) {
+                let on = bloodshot.ramp(t, bloodshot.ms(NAME), bloodshot.ms(120))
+                let k = 112.0 * mix(0.75, 1.0, go(t, NAME, 560, bloodshot.Ease.snap()))
+                stage.image(LOGO, ui.Rect.new(W * 0.5 - k * 0.5, 232.0 - k * 0.5, k, k), on)
+            }
+            r.name.show(mut v, mut stage, "name", r.title, 354.0, true, cream(), t)
+            r.tagline.show(mut v, mut stage, "tag", r.text, 428.0, true, cream(), t)
+            stage.layer_end(v)
+        }
+    }
+}
+
+// ---- sound: every noise has something in the picture that makes it
+
+priv fn sound(end_ns: u64, pace: f64) -> audio.Buffer {
+    let at: fn(u64, f64) -> u64 = { ms, pace => (ms.to_f64() * 1_000_000.0 / pace).to_u64() }
+    let tr = audio.sfx.Track.new(end_ns, 48000u32)
+    for k in KNOCK { tr.strike(at(k + 60, pace), audio.sfx.ModalMaterial.Wood, 210.0, 150.0, 0.6, 0.1, 0.55) }
+    tr.mouse_click(at(PRESS, pace), -0.1, 0.7)
+    tr.chime(at(PRESS + 40, pace), 659.0, 500.0, 0.2, -0.1, 0.10)
+    tr.sweep(at(DOOR_OPENS, pace), 260.0, 300.0, 900.0, 1.6, 0.0, 0.2, 0.16)
+    for i in 0..4 { tr.strike(at(GUEST_GOES + 90 + i * 180, pace), audio.sfx.ModalMaterial.Felt, 170.0, 90.0, 0.3, 0.0, 0.22) }
+    tr.strike(at(DOOR_SHUTS + 190, pace), audio.sfx.ModalMaterial.Wood, 130.0, 200.0, 0.4, 0.0, 0.5)
+    let notes: [f64; 4] = [523.25, 659.25, 783.99, 1046.5]
+    for i in 0..4 { tr.chime(at(GUEST_IS_IN + i * 85, pace), notes[i], 700.0, 0.2, 0.15, 0.10) }
+    for i in 0..5 { tr.strike(at(ROBOT_COMES + 200 + i * 150, pace), audio.sfx.ModalMaterial.Metal, 240.0, 80.0, 0.4, -0.3 + 0.06 * i.to_f32(), 0.16) }
+    // The clock runs faster and faster
+    let tick = ASKED + 200
+    let gap: u64 = 240
+    while tick < TIME_IS_UP - 40 {
+        tr.strike(at(tick, pace), audio.sfx.ModalMaterial.Wood, 880.0, 50.0, 0.7, 0.0, 0.16)
+        tick += gap
+        gap = std.num.max<u64>(80, gap * 88 / 100)
+    }
+    tr.strike(at(TRAP + 120, pace), audio.sfx.ModalMaterial.Wood, 95.0, 260.0, 0.6, 0.0, 0.8)
+    tr.glide_tone(at(FALL + 60, pace), (FALL_MS - 80).to_f64() / pace, 980.0, 190.0, 0.0, 0.0, 0.15)
+    tr.add_cinema_impact(LANDED.to_f64() / 1000.0 / pace, 1.0, -8.0)
+    let bits: [f64; 5] = [420.0, 610.0, 350.0, 520.0, 300.0]
+    for i in 0..5 { tr.strike(at(LANDED + 20 + i * 75, pace), audio.sfx.ModalMaterial.Metal, bits[i], 160.0, 0.5, -0.3 + 0.15 * i.to_f32(), 0.20 - 0.03 * i.to_f64()) }
+    tr.chime(at(NAME + 30, pace), 392.0, 1800.0, 0.2, -0.2, 0.11)
+    tr.chime(at(NAME + 110, pace), 587.33, 1700.0, 0.2, 0.2, 0.09)
+    tr.chime(at(TAGLINE, pace), 783.99, 1500.0, 0.2, 0.0, 0.06)
+    tr.master_clean(-19.0, -2.5)
+}
+
+priv fn film(w: Words, wav: str) -> bloodshot.Scene<Teaser> needs { std.sys.Fs, bloodshot.TextHost } fails { bloodshot.Error } {
+    let title = load("art/unbounded.ttf", TITLE, [w.lines[0].clone(), w.lines[1].clone(), w.lines[2].clone(), w.name.clone()])?
+    let text = load("art/onest.ttf", TEXT, [w.button.clone(), w.tagline.clone()])?
+    let spec = bloodshot.CanvasSpec {
+        width_px: bloodshot.EvenPx(1080u32), height_px: bloodshot.EvenPx(1920u32), shutter_samples: bloodshot.SubSamples(8u8)
+        ..bloodshot.CanvasSpec.hd1080p60()
+    }
+    let ns: fn(u64, f64) -> u64 = { ms, pace => (ms.to_f64() * 1_000_000.0 / pace).to_u64() }
+    let duration = ns(END, w.pace)
+    let seq = bloodshot.Seq.new()
+    let marks: [(u64, str); 6] = [(0, "Knock"), (PRESS, "Press"), (LINE2, "Come in"), (LINE3, "Silent"), (FALL, "Fall"), (NAME, "Name")]
+    for (at, name) in marks { seq.seek(ns(at, w.pace)); let _ = seq.beat(name) }
+    seq.seek(duration)
+
+    let begin: [u64; 3] = [0, LINE2, LINE3]
+    let leave: [u64; 3] = [LINE2 - 60, CUT_BACK, TIME_IS_UP + 160]
+    let lines: Vec<Phrase> = []
+    for i in 0..3 { lines.push(phrase(w.lines[i], title, -0.03, 66.0, 3, W - 72.0, begin[i], leave[i])?) }
+    let digits: Vec<Row> = []
+    for mark in ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ":"] { digits.push(row(mark, 16.0 * ZOOM, text, 0.0)) }
+
+    let button = fitted(w.button, 21.0 * ZOOM, 14.0 * ZOOM, text, 172.0 * ZOOM)?
+    let maker = fitted(w.name, 16.0 * ZOOM, 12.0 * ZOOM, text, 100.0 * ZOOM)?
+    let tb_button = bloodshot.TypeBox.measure(button.pt, TEXT)
+    let tb_maker = bloodshot.TypeBox.measure(maker.pt, TEXT)
+
+    let clips: Vec<bloodshot.AudioClip> = []
+    if !w.silent {
+        bloodshot.write_wav_i16(wav, sound(duration, w.pace))?
+        clips.push(bloodshot.AudioClip.single(wav))
+    }
+    let images: Vec<bloodshot.ImageSpec> = []
+    let files = ["world", "guest", "taras", "amina", "ivan", "robot", "door", "pupil", "flat", "smile", "oh", "pile", "logo"]
+    for i in 0..files.len() { images.push(bloodshot.ImageSpec { slot: (i + 1).to_u32(), path: "art/${files[i]}.png" }) }
+    bloodshot.Scene<Teaser> {
+        title: w.name.clone(), duration_ns: duration, tl: seq.compile_timeline()?, spec
+        rig: Teaser {
+            lines: move lines
+            name: phrase(w.name, title, -0.03, 84.0, 1, W - 88.0, NAME + 80, END + 1000)?
+            tagline: phrase(w.tagline, text, 0.0, 27.0, 2, W - 88.0, TAGLINE, END + 1000)?
+            button: move button, maker: move maker, left: row(" left", 16.0 * ZOOM, text, 0.0)
+            digits: move digits
+            tb_button, tb_maker, tb_small: bloodshot.TypeBox.measure(16.0 * ZOOM, TEXT)
+            title: move title, text: move text, pace: w.pace
+        }
+        cuts: [ns(CUT_IN, w.pace), ns(CUT_BACK, w.pace)]
+        auto_glide: true, audio: move clips, images: move images
+        fonts: [bloodshot.FontSpec { slot: TITLE, spec: "art/unbounded.ttf" }, bloodshot.FontSpec { slot: TEXT, spec: "art/onest.ttf" }]
+        holds: [bloodshot.Span.new(ns(TAGLINE + 600, w.pace), duration)]
+        whips: [bloodshot.Span.new(ns(FALL, w.pace), ns(LANDED + 400, w.pace))]
+    }
+}
+
+pub fn run(args: Vec<str>) -> u8 needs {
+    std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Clock,
+    ui.WindowHost, bloodshot.Host, bloodshot.TextHost
+} {
+    let params = try { bloodshot.FilmParams.parse(args)? } catch { u => return cli.report(u) }
+    try {
+        params.apply_cli_overrides()?
+        let words = controls(mut params)?
+        match params.finish()? {
+            .Some(opts) => {
+                let (pid, nonce) = std.sys.Fs.temp_seed("teaser")
+                let wav = std.path.join_in(std.path.host_flavor(), std.sys.temp_dir(), "bloodshot-teaser-${pid}-${nonce}.wav")
+                defer { std.sys.Fs.remove(wav) ?? () }
+                bloodshot.run_scene_cli(film(words, wav)?, opts)
+            }
+            .None => 0u8
+        }
+    } catch {
+        e => { std.sys.Stdio.eprintln("Teaser: ${e.detail}"); 1u8 }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        run(std.os.args())
+    }
+}

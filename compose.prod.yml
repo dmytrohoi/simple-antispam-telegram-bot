@@ -1,14 +1,18 @@
-name: sastb-prod
+name: doorty
 
 services:
-  application:
-    container_name: application
+  doorty:
+    container_name: doorty
     build: .
     restart: always
     ports:
-      - "8080:8080"
+      # Only for a reverse proxy on this computer. For a proxy on another one
+      # use the private address of this computer, like "10.0.0.5:8080:8080".
+      # "8080:8080" opens the port for everybody, and ufw does not close it
+      - "127.0.0.1:8080:8080"
     volumes:
-      - '.docker/app/logs:/opt/app/logs'
-      - '.docker/app/db:/opt/app/db'
+      # Z opens the folders for the container on Fedora and RHEL (SELinux)
+      - '.docker/app/logs:/opt/app/logs:Z'
+      - '.docker/app/db:/opt/app/db:Z'
     env_file:
       - .env

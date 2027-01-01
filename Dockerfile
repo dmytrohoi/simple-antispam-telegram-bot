@@ -21,13 +21,14 @@ COPY --from=build /opt/app/.venv /opt/app/.venv
 
 WORKDIR /opt/app
 
-COPY sastb ./sastb
+COPY src ./src
 
-RUN mkdir -p ./db
+RUN useradd --system --uid 10001 --no-create-home app && mkdir -p ./db ./logs
 
-ENV PYTHONPATH "${PYTHONPATH}:/opt/app"
+ENV PYTHONPATH "/opt/app/src"
 ENV PATH "/opt/app/.venv/bin:${PATH}"
 
 EXPOSE 8080
 
-ENTRYPOINT ["python", "-m", "sastb", "start"]
+# Root only gives the folders to the user "app", the bot runs without its rights
+ENTRYPOINT ["sh", "-c", "chown -R app: db logs && exec setpriv --reuid=app --regid=app --clear-groups --no-new-privs python -m doorty start"]

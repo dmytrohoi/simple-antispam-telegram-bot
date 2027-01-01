@@ -1,13 +1,13 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Simple antispam bot</title>
-<meta name="description" content="A small doorkeeper bot for your Telegram group. New members press a button to get in. Accounts that stay silent are banned.">
-<link rel="canonical" href="https://antispam.hoid.dev/">
+<title>Doorty · Telegram group antispam bot</title>
+<meta name="description" content="Doorty mutes new Telegram group members until they tap a button. Set the time limit and try the interactive demo.">
+<link rel="canonical" href="https://do.orty.md/">
 <meta property="og:type" content="website">
-<meta property="og:url" content="https://antispam.hoid.dev/">
-<meta property="og:title" content="New members knock first">
-<meta property="og:description" content="A small doorkeeper bot for your Telegram group. New members press a button to get in. Accounts that stay silent are banned.">
-<meta property="og:image" content="https://antispam.hoid.dev/icon-512.png">
+<meta property="og:url" content="https://do.orty.md/">
+<meta property="og:title" content="Doorty · New members knock first">
+<meta property="og:description" content="Doorty mutes new Telegram group members until they tap a button. Set the time limit and try the interactive demo.">
+<meta property="og:image" content="https://do.orty.md/icon-512.png">
 <meta property="og:image:alt" content="Two eyes looking out from behind an open door">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="/favicon.ico" sizes="32x32">
@@ -21,7 +21,7 @@
 --panel:light-dark(#d8c9f7,#33205a);--on-panel:light-dark(#2a1840,#f3ecff);--panel2:light-dark(#efe7ff,#452d78);
 --stairs:light-dark(#fff6dc,#221340);--ink:light-dark(#2a1840,#f6f0ff)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 html{scroll-behavior:smooth}
 body{margin:0;background:#170b2a;color:var(--ink);font:17px/1.55 Onest,system-ui,sans-serif;overflow-x:clip}
 .wrap{width:min(1160px,100% - 40px);margin-inline:auto}
@@ -41,7 +41,7 @@ nav{display:flex;flex-wrap:wrap;gap:4px 22px;padding:14px 0;align-items:center}n
 .hero{display:grid;gap:28px}
 .pitch{display:grid;gap:18px;justify-items:start;align-content:center}
 .pitch p{font-size:1.15rem;max-width:40ch}
-.pitch .big{background:var(--on-sky);color:var(--sky)}
+.pitch .big{background:var(--on-sky);color:var(--sky);margin-right:6px}#add:not([hidden])~#own{background:none;color:inherit;box-shadow:inset 0 0 0 3px}#addNote{margin-top:16px;font-size:15px}
 .stage{max-width:720px;width:100%;margin-inline:auto}
 .ask{position:relative;background:#fff;color:#2a1840;border-radius:20px;padding:14px 18px 16px;width:min(400px,100%);margin:0 auto 20px 8%;display:grid;gap:10px}
 .ask::after{content:"";position:absolute;left:44%;bottom:-17px;border:solid transparent;border-width:18px 14px 0 0;border-top-color:#fff}
@@ -68,6 +68,18 @@ nav{display:flex;flex-wrap:wrap;gap:4px 22px;padding:14px 0;align-items:center}n
 .tag::after{content:"";position:absolute;top:0;left:50%;width:14px;height:26px;margin-left:14px;background:var(--hall);transform:skewX(-24deg)}
 .tag:hover{animation:swing .9s ease-in-out}@keyframes swing{25%{transform:rotate(4deg)}55%{transform:rotate(-3deg)}80%{transform:rotate(1.4deg)}}
 
+/* the house of all groups */
+#house{background:light-dark(#b8ecdf,#0f4643);color:light-dark(#2a1840,#e9fffa)}
+#sum{font:700 clamp(2.4rem,8vw,5rem)/1.05 Unbounded,Onest,sans-serif;letter-spacing:-.04em;margin-top:22px}#sum+p{font-size:1.15rem}
+#block{display:block;width:100%;height:auto;margin-top:34px;overflow:visible}
+#block .lit rect{fill:#ffc21a}#block .lit .eyes{opacity:0;transition:opacity .15s}#block .lit:hover .eyes{opacity:1}
+#block.dark .lit rect{fill:#4d3580}#block.dark .lit path{opacity:0}#block .lit rect,#block .lit path{transition:fill .3s var(--d),opacity .3s var(--d)}
+.street{background:var(--slab);margin-top:-1px;color:#fff;border-radius:0 0 26px 26px;padding:20px clamp(18px,3vw,32px) 24px;display:grid;gap:14px 30px;align-items:center}
+.street p{max-width:none}.street #today{font-size:1.2rem;font-weight:600}.street .big{background:#ffc21a;color:#2a1840;justify-self:start}
+.key{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 20px;font-size:15px}.key i{display:inline-block;width:16px;height:13px;border-radius:3px;margin-right:8px;vertical-align:-1px;box-shadow:inset 0 0 0 2px #8f78bd}
+.key .a{background:#ffc21a;box-shadow:none}.key .b{background:#8f78bd;box-shadow:none}
+@media(min-width:760px){.street{grid-template-columns:1fr auto}}
+
 /* control room */
 #control{background:var(--panel);color:var(--on-panel)}
 .desk{margin-top:36px;display:grid;gap:28px}
@@ -80,13 +92,19 @@ textarea{resize:vertical;min-height:88px}input[type=range]{width:100%;height:44p
 .hint{font-weight:400;font-size:.94rem}.hint.bad{font-weight:600;background:#b3301c;color:#fff;border-radius:8px;padding:6px 10px}
 .printer{align-self:start}.slot{background:#170b2a;height:22px;border-radius:11px}
 .tape{background:#fff;color:#2a1840;margin:-11px 22px 0;padding:30px 20px 34px;clip-path:polygon(0 0,100% 0,100% calc(100% - 12px),95% 100%,90% calc(100% - 12px),85% 100%,80% calc(100% - 12px),75% 100%,70% calc(100% - 12px),65% 100%,60% calc(100% - 12px),55% 100%,50% calc(100% - 12px),45% 100%,40% calc(100% - 12px),35% 100%,30% calc(100% - 12px),25% 100%,20% calc(100% - 12px),15% 100%,10% calc(100% - 12px),5% 100%,0 calc(100% - 12px))}
-pre{margin:0;font:14px/1.6 ui-monospace,Menlo,monospace}.tape pre{white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:18px}
+code{overflow-wrap:anywhere}pre{margin:0;font:14px/1.6 ui-monospace,Menlo,monospace}.tape pre{white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:18px}
 .feed{animation:feed .45s steps(6)}@keyframes feed{from{transform:translateY(-26px)}}
 .printer{overflow:hidden}
 
 /* stairs */
 #setup{background:var(--stairs);padding-bottom:0}
 #setup .wrap p{margin-top:14px}
+#setup fieldset{border:0;margin:24px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:12px}#setup legend{padding:0;margin-bottom:10px;font-weight:600}
+.pick{position:relative;flex:0 1 280px;display:grid;padding:12px 18px;border-radius:14px;box-shadow:inset 0 0 0 3px var(--ink)}.pick b{font-weight:600}
+.pick input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.pick:has(:checked){background:var(--ink);color:var(--stairs)}.pick:has(:focus-visible){outline:3px solid #6a3fc0;outline-offset:3px}
+#setup:has(#onCloud:checked) .server,#setup:has(#onServer:checked) .cloud,#setup:has(#onOurs:checked) :is(.cloud,.server){display:none}
+.ours{display:none}#setup:has(#onOurs:checked) .ours{display:block;padding-bottom:clamp(52px,8vw,96px)}.ours .big{margin:22px 8px 0 0}.ours .big+.big{background:none;color:inherit;box-shadow:inset 0 0 0 3px}@media(prefers-color-scheme:dark){.ours .big:first-child{background:#ffc21a;color:#2a1840}}
 .steps{list-style:none;margin:44px 0 0;padding:0}
 .steps li{margin-left:calc(var(--i)*clamp(14px,7vw,110px) + max(20px,(100% - 1160px)/2));background:var(--c);color:#fff;padding:26px max(20px,calc((100vw - 1160px)/2)) 32px 28px;display:grid;gap:10px;border-radius:18px 0 0 0;margin-top:-1px}
 .steps pre{background:#170b2a;color:#f6f0ff;border-radius:12px;padding:14px 16px;overflow-x:auto;max-width:640px}
@@ -97,24 +115,128 @@ pre{margin:0;font:14px/1.6 ui-monospace,Menlo,monospace}.tape pre{white-space:pr
 .facts{list-style:none;padding:0;margin:36px 0 0;display:grid;gap:22px 44px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
 .facts b{display:block;font-size:1.15rem;color:#ffc21a}
 #basement{overflow:hidden}#pile{display:block;width:max(100%,820px);height:auto;margin-top:36px}
-.end{background:#0f0720;padding:26px 0 30px;color:#cdbfe6}.end p+p{margin-top:6px}
-@media(max-width:480px){nav{font-size:14px;column-gap:12px}nav b{gap:8px}.logo{width:30px;height:30px;border-radius:8px}.ask{margin-left:0}}
+#dashboard{padding:7px 16px;border-radius:12px;background:var(--ink);color:var(--stairs);text-decoration:none;font-weight:600}
+@media(max-width:480px){nav{font-size:14px;column-gap:12px}nav b{gap:8px}.logo{width:30px;height:30px;border-radius:8px}.ask{margin-left:0}#dashboard:not([hidden])+a{display:none}}
 @media(min-width:560px){.rail{grid-template-columns:1fr 1fr}}@media(min-width:1000px){.rail{grid-template-columns:repeat(4,1fr)}}
 @media(min-width:760px){.desk{grid-template-columns:1.1fr 1fr}}
 @media(min-width:1000px){.hero{grid-template-columns:.82fr 1fr;column-gap:40px}.pitch{padding-bottom:90px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}
+.orty-links, .orty-meta { --orty-bg: #0f0720; --orty-ink: #efe6ff; }
+/* orty:start */
+.orty-links {
+  padding: 12px 8px;
+  background: var(--orty-bg, #faf9f4);
+  color: var(--orty-ink, #211d32);
+  font: bold 17px/1 Arial, sans-serif;
+  letter-spacing: -.7px;
+}
+.orty-row, .orty-here { display: flex; justify-content: center; align-items: center; }
+.orty-row { gap: clamp(14px, 7vw, 62px); }
+/* The first line: the project whose site is open, then its licence. */
+.orty-here { flex-wrap: wrap; gap: 0 22px; margin-bottom: 10px; }
+.orty-links ul, .orty-links li { margin: 0; padding: 0; list-style: none; }
+.orty-links a {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  width: fit-content;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 4px;
+}
+.orty-links a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.orty-links svg { display: block; }
+.orty-links a > svg { height: 25px; width: auto; }
+.orty-links .orty-home > svg { height: 28px; }
+.orty-links .orty-here > a > svg { height: 34px; }
+.orty-license { font: 14px/1.4 system-ui, sans-serif; letter-spacing: normal; }
+.orty-links .orty-license a { display: inline-flex; text-decoration: underline; text-underline-offset: 3px; }
+.orty-links .orty-license a:hover { text-decoration-thickness: 2px; }
+.orty-links .orty-dev::before {
+  content: "";
+  width: 22px;
+  height: 22px;
+  margin-right: 6px;
+  background: center / contain no-repeat url("h-logo.png");
+}
+.orty-divider {
+  width: 1px;
+  height: 86px;
+  background: currentColor;
+  background: color-mix(in srgb, currentColor 22%, transparent);
+  display: grid;
+  place-content: center;
+}
+.orty-divider::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #efa916;
+  box-shadow: 0 0 0 5px var(--orty-bg, #faf9f4);
+}
+.orty-links:has(a:is(:hover, :focus-visible, :active)) .orty-divider::before {
+  box-shadow: 0 0 0 2px var(--orty-bg, #faf9f4), 0 0 0 5px #efa91645;
+}
+.orty-links[data-tone="dark"] .orty-home g:first-child { fill: #9cbaff; }
+.orty-links[data-tone="dark"] a > svg { fill: currentColor; }
+.orty-links[data-tone="dark"] a > svg > g circle[stroke] { stroke: currentColor; }
+.orty-links[data-tone="dark"] .borty svg svg path { stroke: #ffd633; }
+@media (prefers-color-scheme: dark) {
+  .orty-links[data-tone="auto"] .orty-home g:first-child { fill: #9cbaff; }
+  .orty-links[data-tone="auto"] a > svg { fill: currentColor; }
+  .orty-links[data-tone="auto"] a > svg > g circle[stroke] { stroke: currentColor; }
+  .orty-links[data-tone="auto"] .borty svg svg path { stroke: #ffd633; }
+}
+@media (pointer: coarse) { .orty-links a { min-height: 44px; } }
+@media (prefers-reduced-motion: no-preference) {
+  .orty-links a, .orty-divider::before { transition: transform 180ms ease, box-shadow 180ms ease; }
+  .orty-row a:is(:hover, :focus-visible) { transform: translateX(3px); }
+  .orty-links:has(a:is(:hover, :focus-visible, :active)) .orty-divider::before { transform: scale(1.5); }
+}
+.orty-meta {
+  background: var(--orty-bg, #faf9f4);
+  color: var(--orty-ink, #211d32);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 22px;
+  padding: 0 12px;
+  font: 14px/1.4 system-ui, sans-serif;
+}
+.orty-meta.orty-credit { padding: 0 12px 8px; font-size: 13px; }
+.orty-meta a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  color: inherit;
+  text-underline-offset: 3px;
+}
+.orty-meta a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.orty-meta a:hover { text-decoration-thickness: 2px; }
+.orty-meta a[class]::before { content: ""; width: 15px; height: 11px; }
+.orty-meta .ukraine::before { background: linear-gradient(#1464bb 50%, #ffda30 50%); }
+.orty-meta .author::before { background: #dc5263; height: 14px; clip-path: polygon(0 24%,12% 5%,32% 5%,50% 21%,68% 5%,88% 5%,100% 24%,98% 45%,50% 96%,2% 45%); }
+@media (max-width: 460px) {
+  .orty-meta { gap: 0 14px; font-size: 13px; }
+  .orty-license { font-size: 13px; }
+}
+@media (pointer: coarse) { .orty-meta a { min-height: 44px; } }
+/* orty:end */
 </style></head><body>
 <div id="street">
-  <nav class="wrap"><b><span class="logo" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path fill="#ff8f6b" d="M0 0h64v64H0z"/><path d="M13 64V13h34v51z" fill="#2a1840"/><path d="M31 13 51 7v57H31z" fill="#14a39a"/><path d="M35 19l12-3.200V31l-12 1.500zM35 38l12-1v20H35z" fill="#0f857e"/><circle cx="35" cy="35.2" r="2.3" fill="#ffc21a"/><circle cx="18" cy="31" r="3.7" fill="#fff"/><circle cx="18.8" cy="31.3" r="1.7" fill="#2a1840"/><circle cx="26" cy="31" r="3.7" fill="#fff"/><circle cx="26.8" cy="31.3" r="1.7" fill="#2a1840"/></svg></span>Simple antispam bot</b><a href="#setup">Set it up</a><a href="https://github.com/dmytrohoi/simple-antispam-telegram-bot">GitHub</a></nav>
+  <nav class="wrap"><b><span class="logo" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path fill="#ff8f6b" d="M0 0h64v64H0z"/><path d="M13 64V13h34v51z" fill="#2a1840"/><path d="M31 13 51 7v57H31z" fill="#14a39a"/><path d="M35 19l12-3.200V31l-12 1.500zM35 38l12-1v20H35z" fill="#0f857e"/><circle cx="35" cy="35.2" r="2.3" fill="#ffc21a"/><circle cx="18" cy="31" r="3.7" fill="#fff"/><circle cx="18.8" cy="31.3" r="1.7" fill="#2a1840"/><circle cx="26" cy="31" r="3.7" fill="#fff"/><circle cx="26.8" cy="31.3" r="1.7" fill="#2a1840"/></svg></span>Doorty</b><a id="dashboard" hidden>Dashboard</a><a href="#setup">Set it up</a><a href="https://github.com/dmytrohoi/simple-antispam-telegram-bot">GitHub</a></nav>
   <div class="wrap hero">
     <div class="pitch">
       <h1>New members knock first</h1>
-      <p>A small doorkeeper bot for your Telegram group. Press the button and you're in. Stay silent and the floor opens.</p>
-      <a class="big" href="#setup">Set it up</a>
+      <p>Doorty keeps new members muted in your Telegram group until they tap a button. Try it here or stay silent and watch the floor open.</p>
+      <a class="big" id="add" hidden>Add to my group</a> <a class="big" href="#setup" id="own">Set it up</a>
     </div>
     <div class="stage">
       <div class="ask">
-        <header><b>Antispam bot</b><span id="clock"></span></header>
+        <header><b>Doorty</b><span id="clock"></span></header>
         <div id="say"></div>
         <div class="bar"><i id="fill"></i></div>
         <div class="keys"><button id="yes"></button><button id="no">Stay silent</button></div>
@@ -129,57 +251,213 @@ pre{margin:0;font:14px/1.6 ui-monospace,Menlo,monospace}.tape pre{white-space:pr
 </div>
 
 <section class="floor" id="hall" style="border-top:0"><div class="wrap">
-  <h2>Four ways it can go</h2>
+  <h2>What happens when someone joins?</h2>
   <div class="rail">
     <div class="tag" style="--c:#fff;--r:-1.6deg"><h3>They press the button</h3><p>They can write straight away. Photos and the rest follow a minute later.</p></div>
-    <div class="tag" style="--c:#ffc21a;--r:1.2deg"><h3>They stay silent</h3><p>The bot bans them when the time is up, and says so in the chat.</p></div>
+    <div class="tag" style="--c:#ffc21a;--r:1.2deg"><h3>They stay silent</h3><p>The bot removes them when the time is up, and says so in the chat. You can choose a ban instead.</p></div>
     <div class="tag" style="--c:#b8ecdf;--r:-.8deg"><h3>They change their mind</h3><p>If they leave first, the bot deletes its message. Nothing is left behind.</p></div>
     <div class="tag" style="--c:#e3d6ff;--r:1.7deg"><h3>Someone else presses</h3><p>They get a note that the button isn't for them. No helping friends in.</p></div>
   </div>
 </div></section>
 
+<section class="floor" id="house" hidden><div class="wrap">
+  <h2>The house we guard</h2>
+  <p id="sum"></p><p id="sumNote"></p>
+  <svg id="block" role="img"></svg>
+  <div class="street"><div><p id="today"></p><ul class="key"><li><i class="a"></i>Somebody knocked today</li><li><i class="b"></i>A quiet day</li><li><i></i>Free</li></ul></div>
+    <a class="big" id="take" hidden>Take a free window</a>
+    <p class="hint" id="scale">Every window is a real group. We only count: no names of groups or people, and nobody can tell which window is whose. A day starts at midnight UTC.</p></div>
+</div></section>
+
 <section class="floor" id="control"><div class="wrap">
   <h2>Run the door your way</h2>
-  <p style="margin-top:14px">Turn the dial and write your own welcome. The printer gives you the lines for your <code>.env</code> file, and the door upstairs uses them right away.</p>
+  <p style="margin-top:14px">Turn the dial and write your own welcome, the door upstairs uses it right away. The printer gives you the lines for the <code>.env</code> file of your bot. If it already runs, repeat <code>up -d</code> or <code>deploy</code> from the steps below. Groups that have their own time or Ukrainian texts keep them, you can change both with /settings.</p>
   <div class="desk">
     <div class="box">
       <div class="dial"><svg viewBox="0 0 104 104" aria-hidden="true"><circle cx="52" cy="52" r="48" fill="#fff" stroke="#2a1840" stroke-width="7"/><path id="wedge" fill="#e2492a"/><circle cx="52" cy="52" r="5" fill="#2a1840"/></svg>
         <label for="min"><span>Time to answer: <output id="minOut"></output></span><input id="min" type="range" min="1" max="30" value="5"></label></div>
-      <label for="wel">Welcome message<textarea id="wel" aria-describedby="welHint"></textarea><span class="hint" id="welHint"></span></label>
+      <label for="wel">Welcome message<textarea id="wel" maxlength="1000" aria-describedby="welHint"></textarea><span class="hint" id="welHint"></span></label>
       <label for="btn">Button<input id="btn" type="text" maxlength="60"></label>
     </div>
-    <div class="printer"><div class="slot"></div><div class="tape" id="tape"><pre id="env"></pre><button class="big" id="copy">Copy settings</button></div></div>
+    <div class="printer"><div class="slot"></div><div class="tape" id="tape"><pre id="env"></pre><button class="big" id="copy">Copy settings</button><p id="addNote" hidden>No server? <a id="addTime"></a>. You can change the rest later with /settings.</p></div></div>
   </div>
 </div></section>
 
 <section class="floor" id="setup"><div class="wrap">
-  <h2>Four steps down to a working bot</h2>
-  <p>You need a Linux server with Docker or Podman, and a public HTTPS address that forwards to port 8080.</p></div>
-  <ol class="steps">
+  <h2>Set up Doorty</h2>
+  <fieldset><legend>Where will it run?</legend>
+    <label class="pick" id="ours" hidden><input type="radio" name="where" id="onOurs"><b>We run it</b><span class="hint">Nothing to install</span></label>
+    <label class="pick"><input type="radio" name="where" id="onCloud" checked><b>Cloudflare Workers</b><span class="hint">No server, no domain</span></label>
+    <label class="pick"><input type="radio" name="where" id="onServer"><b>Your server</b><span class="hint">Docker or Podman</span></label>
+  </fieldset>
+  <div class="ours"><p>Sign in with Telegram and choose: add our bot to your group, or connect your own bot with your name and picture. The page leads you step by step, and then shows who came in and who was shown out.</p>
+    <p><a class="big" id="startOurs">Use our bot</a><a class="big" id="startOwn">Connect my own bot</a></p></div>
+  <div class="cloud"><p>You need a free Cloudflare account, and <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, Node.js 22.19 or newer and Git on your computer.</p>
+    <p><b>Know the limits:</b> every message in your groups is one request. The free plan takes 100,000 a day, then the bot stops until midnight UTC. Workers Paid has no daily limit: from $5 a month, with 10 million requests a month included.</p>
+    <p><a href="https://github.com/dmytrohoi/simple-antispam-telegram-bot/blob/main/CLOUDFLARE.md">Full guide, limits and fixes for Cloudflare</a></p></div>
+  <div class="server"><p>You need a Linux server with Docker or Podman, and a domain that points to it. Podman needs one more step, it is in the full guide.</p>
+    <p><b>Know the limits:</b> you look after the server, its updates and HTTPS. There is no limit on messages.</p>
+    <p><a href="https://github.com/dmytrohoi/simple-antispam-telegram-bot#set-it-up-on-your-server">Full guide and fixes for your server</a></p></div></div>
+  <ol class="steps cloud">
     <li style="--i:0;--c:#7a4fd0"><h3>1. Create the bot</h3><p>Ask <a href="https://t.me/BotFather">@BotFather</a> for a new bot and keep the token it gives you.</p></li>
-    <li style="--i:1;--c:#6239b3"><h3>2. Get the code, fill in the settings</h3><pre>git clone https://github.com/dmytrohoi/simple-antispam-telegram-bot.git
-cd simple-antispam-telegram-bot
-cp .env.template .env</pre><p>Put in your token, your address, your Telegram ID and a random webhook secret.</p></li>
-    <li style="--i:2;--c:#47288a"><h3>3. Start it</h3><pre>docker compose -f compose.prod.yml up -d</pre></li>
-    <li style="--i:3;--c:#2f1a5e"><h3>4. Put it on the door</h3><p>Add it to your group and make it an administrator that can ban users. If a stranger adds it to their group, it leaves.</p></li>
+    <li style="--i:1;--c:#6239b3"><h3>2. Get the code</h3><pre>git clone https://github.com/dmytrohoi/simple-antispam-telegram-bot.git doorty
+cd doorty
+cp .env.template .env</pre></li>
+    <li style="--i:2;--c:#47288a"><h3>3. Fill in two settings</h3><pre># The token from @BotFather
+doorty_telegram__token=
+# Who can add the bot: your Telegram ID from @userinfobot
+doorty_administrators=</pre><p>They are in the <code>.env</code> file.</p></li>
+    <li style="--i:3;--c:#2f1a5e"><h3>4. Deploy it, put it on the door</h3><pre>uv run python -m doorty deploy</pre><p>It asks you to sign in to Cloudflare. Open the address it prints, this connects the bot. Then add the bot to your group and make it an administrator that can ban users.</p></li>
+  </ol>
+  <ol class="steps server">
+    <li style="--i:0;--c:#7a4fd0"><h3>1. Create the bot</h3><p>Ask <a href="https://t.me/BotFather">@BotFather</a> for a new bot and keep the token it gives you.</p></li>
+    <li style="--i:1;--c:#6239b3"><h3>2. Get the code, fill in the settings</h3><pre>git clone https://github.com/dmytrohoi/simple-antispam-telegram-bot.git doorty
+cd doorty
+cp .env.template .env</pre><p>Put in your token, your address and your Telegram ID.</p></li>
+    <li style="--i:2;--c:#47288a"><h3>3. Start it, open it for Telegram</h3><pre>docker compose -f compose.prod.yml up -d</pre><p>Then send your HTTPS address to port 8080. With <a href="https://caddyserver.com/docs/install">Caddy</a> it is three lines in the Caddyfile:</p><pre>bot.example.com {
+    reverse_proxy 127.0.0.1:8080
+}</pre></li>
+    <li style="--i:3;--c:#2f1a5e"><h3>4. Put it on the door</h3><p>Add it to your group and make it an administrator that can ban users. Only people from <code>doorty_administrators</code> can add it.</p></li>
   </ol>
 </section>
 
 <section class="floor" id="basement"><div class="wrap">
   <h2 id="count"></h2>
   <ul class="facts">
-    <li><b>It only guards the door</b>It checks people when they join. It doesn't read messages or filter what members post.</li>
+    <li><b>It only guards the door</b>It checks people when they join. It doesn't check or store what members post.</li>
     <li><b>Someone can still press</b>It stops accounts that never answer. A spammer who presses the button gets in.</li>
     <li><b>Muting needs a supergroup</b>In a basic group the button works, but new members can write before pressing it.</li>
-    <li><b>It's your building</b>You run it yourself. It stores the checks still waiting, and its logs contain Telegram user IDs.</li>
+    <li><b>It's your building</b>You run it yourself. It stores group settings and the checks still waiting, and its logs contain Telegram user IDs.</li>
   </ul></div>
   <svg id="pile" viewBox="0 0 1200 230" aria-hidden="true"></svg>
-  <div class="end"><div class="wrap"><p>Free and open source under the MIT licence. Made in Ukraine during the war.</p>
-  <p>If it helps you, please <a href="https://war.ukraine.ua">support the Ukrainian army</a> or <a href="https://buymeacoffee.com/dmytrohoi">buy the author a coffee</a>.</p></div></div>
 </section>
+<!-- orty:start -->
+<div class="orty-links" data-tone="dark" role="navigation" aria-label="Orty projects">
+<div class="orty-here"><a aria-current="true" class="doorty" href="https://do.orty.md/" aria-label="Doorty"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 213 55" fill="#087970">
+<svg x="0" y="6" width="38" height="38" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<rect width="64" height="64" rx="14" fill="#ff8f6b"/>
+<path d="M13 64V13h34v51z" fill="#2a1840"/>
+<path d="M31 13 51 7v57H31z" fill="#14a39a"/>
+<path d="M35 19l12-3.200V31l-12 1.500zM35 38l12-1v20H35z" fill="#0f857e"/>
+<circle cx="35" cy="35.2" r="2.3" fill="#ffc21a"/>
+<circle cx="18" cy="31" r="3.7" fill="#fff"/>
+<circle cx="18.8" cy="31.3" r="1.7" fill="#2a1840"/>
+<circle cx="26" cy="31" r="3.7" fill="#fff"/>
+<circle cx="26.8" cy="31.3" r="1.7" fill="#2a1840"/>
+</svg>
+<g transform="translate(46 0)">
+<g fill-rule="evenodd">
+<path d="M1 6H15C40 6 40 42 15 42H1ZM11 15V33H15C27 33 27 15 15 15Z"/>
+</g>
+<circle cx="48" cy="28" r="10" fill="none" stroke="#087970" stroke-width="8"/>
+<g transform="translate(64 0)">
+<circle cx="14" cy="28" r="10" fill="none" stroke="#087970" stroke-width="8"/>
+<path d="M31 15H40V20Q43 14 50 14V23Q40 22 40 32V42H31ZM54 9L63 6V15H70V23H63V31Q63 36 70 34V42Q54 46 54 33V23H51V15H54Z M71 15H81L86 31L91 15H101L90 44Q86 55 73 53V45Q81 46 81 41Z"/>
+</g>
+</g>
+</svg></a><span class="orty-license">License: <a href="https://spdx.org/licenses/MIT.html">MIT</a></span></div>
+<div class="orty-row">
+<div><a class="orty-home" href="https://orty.md/" aria-label="orty.md"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 158 56" fill="currentColor">
+<g transform="translate(20 22)" fill="#2846d0">
+<rect x="-4" y="-20" width="8" height="40" rx="1" transform="rotate(0)"/>
+<rect x="-4" y="-20" width="8" height="40" rx="1" transform="rotate(60)"/>
+<rect x="-4" y="-20" width="8" height="40" rx="1" transform="rotate(120)"/>
+</g>
+<circle cx="44" cy="37" r="5" fill="#f3aa08"/>
+<g transform="translate(54 0)">
+<circle cx="14" cy="28" r="10" fill="none" stroke="currentColor" stroke-width="8"/>
+<path d="M31 15H40V20Q43 14 50 14V23Q40 22 40 32V42H31ZM54 9L63 6V15H70V23H63V31Q63 36 70 34V42Q54 46 54 33V23H51V15H54Z M71 15H81L86 31L91 15H101L90 44Q86 55 73 53V45Q81 46 81 41Z"/>
+</g>
+</svg></a>
+<a class="orty-dev" href="https://hoid.dev/">hoid.dev</a></div>
+<span class="orty-divider" aria-hidden="true"></span>
+<ul class="orty-projects">
+<li><a class="borty" href="https://b.orty.md/" aria-label="Borty"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 185 55" fill="#1b2f9f">
+<svg x="0" y="4" width="40" height="40" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+<path fill="none" stroke="#1b2f9f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 9L6.5 7L9 9L11.5 7C12.3 4.6 11 3 8.8 3H6Q4 3 4 5V11Q4 13 6 13H9C13.2 13 13.4 8.6 11.5 7"/>
+</svg>
+<g transform="translate(46 0)">
+<g fill-rule="evenodd">
+<path d="M2 6H20C35 6 36 20 28 23C39 27 34 42 21 42H2ZM12 14V20H19Q26 17 19 14ZM12 27V34H20Q28 30 20 27Z"/>
+</g>
+<g transform="translate(36 0)">
+<circle cx="14" cy="28" r="10" fill="none" stroke="#1b2f9f" stroke-width="8"/>
+<path d="M31 15H40V20Q43 14 50 14V23Q40 22 40 32V42H31ZM54 9L63 6V15H70V23H63V31Q63 36 70 34V42Q54 46 54 33V23H51V15H54Z M71 15H81L86 31L91 15H101L90 44Q86 55 73 53V45Q81 46 81 41Z"/>
+</g>
+</g>
+</svg></a></li>
+<li><a class="kohorty" href="https://koh.orty.md/" aria-label="Kohorty"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 243 55" fill="#0c232c">
+<svg x="0" y="6" width="38" height="38" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+<rect width="32" height="32" rx="7" fill="#ffcf6b"/>
+<g transform="translate(5.2 3.6) scale(.36)">
+<path d="M6 20c6-10 18-12 25-4 10 3 18 13 21 25l9 13-15-7c-14 6-28-2-29-17-1-4-3-6-11-10z" fill="#0c232c"/>
+<path d="M29 44v14M38 44v14" stroke="#0c232c" stroke-width="4"/>
+<path d="M23 24c12-1 21 7 23 19-13 2-22-6-23-19z" fill="#f28c5b"/>
+</g>
+<path d="M0 25.2h32" stroke="#0c232c" stroke-width="2.4"/>
+</svg>
+<g transform="translate(46 0)">
+<g fill-rule="evenodd">
+<path d="M2 6H12V21L24 6H36L21 23L36 42H23L12 27V42H2Z M65 4H74V18Q91 8 91 27V42H82V28Q82 19 74 26V42H65Z"/>
+<circle cx="49" cy="28" r="10" fill="none" stroke="#0c232c" stroke-width="8"/>
+</g>
+<g transform="translate(94 0)">
+<circle cx="14" cy="28" r="10" fill="none" stroke="#0c232c" stroke-width="8"/>
+<path d="M31 15H40V20Q43 14 50 14V23Q40 22 40 32V42H31ZM54 9L63 6V15H70V23H63V31Q63 36 70 34V42Q54 46 54 33V23H51V15H54Z M71 15H81L86 31L91 15H101L90 44Q86 55 73 53V45Q81 46 81 41Z"/>
+</g>
+</g>
+</svg></a></li>
+</ul>
+</div>
+</div>
+<div class="orty-meta"><a class="ukraine" href="https://war.ukraine.ua/">Support Ukraine</a><a class="author" href="https://support.dmytrohoi.com/">Support the author</a></div>
+<div class="orty-meta orty-credit"><a href="https://war.ukraine.ua/">Made in Ukraine during the war.</a></div>
+<!-- orty:end -->
+<script src="/config.js"></script>
 <script>{
 const $=i=>document.getElementById(i),D='#2a1840',calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+// ---- the public bot, hidden until it is set in config.js
+const BOT=window.SITE_CONFIG?.bot,invite=n=>`https://t.me/${BOT}?startgroup${n?`=m${n}`:''}&admin=restrict_members`;
+if(BOT){$('add').href=invite();$('add').hidden=$('addNote').hidden=false;$('own').textContent='Run your own'}
+if(window.SITE_CONFIG?.dashboard){const to=window.SITE_CONFIG.dashboard;$('dashboard').href=to;$('dashboard').hidden=$('ours').hidden=false;$('onOurs').checked=true;$('startOurs').href=`${to}/#/start/ours`;$('startOwn').href=`${to}/#/start/own`}
 $('wel').value='Welcome {user}!\nPlease click button below ⤵️';$('btn').value="I'm not a bot";
+// ---- the house of all groups, hidden until the dashboard gives its numbers
+const drawHouse=(data)=>{
+ const f=new Intl.NumberFormat('en'),say=(n,one,many)=>`${f.format(n)} ${n===1?one:many}`,{groups:g,today:t,total}=data;
+ // 48 windows or more, a row is free while one window is one group
+ const per=[1,2,5,10,20,50,100,200,500,1000,1e4].find(x=>g.total/x<=96),homes=Math.ceil(g.total/per),lit=Math.min(homes,Math.ceil(g.busy/per));
+ const cols=innerWidth<640?6:12,count=Math.max(48,per===1?Math.ceil((homes+6)/12)*12:Math.ceil(homes/12)*12),rows=count/cols;
+ const W=cols*84+60,top=cols===6?70:96,H=top+rows*66+178,X=i=>42+i%cols*84,Y=i=>top+Math.floor(i/cols)*66;
+ // The order is mixed anew every day, it says nothing about groups
+ let seed=Math.floor(Date.now()/864e5)%2147483646+1;const rnd=n=>(seed=seed*48271%2147483647)%n;
+ const kinds=[...Array(count)].map((_,i)=>i<lit?'lit':i<homes?'quiet':'free');for(let i=count-1;i>0;i--){const j=rnd(i+1);[kinds[i],kinds[j]]=[kinds[j],kinds[i]]}
+ const win=(k,i)=>{const p=`transform="translate(${X(i)} ${Y(i)})"`;
+  if(k==='lit')return `<g class="lit" ${p} style="--d:${rnd(1400)}ms"><rect width="60" height="46" rx="6"/><path d="M30 0v46M0 23h60" stroke="#2a1840" stroke-width="3" opacity=".5"/><g class="eyes"><path d="M12 46v-14a18 18 0 0 1 36 0v14z" fill="${['#7a4fd0','#e2492a','#14a39a','#c4457f'][rnd(4)]}"/><circle cx="24" cy="30" r="5" fill="#fff"/><circle cx="37" cy="30" r="5" fill="#fff"/><circle cx="25" cy="30" r="2.300" fill="${D}"/><circle cx="38" cy="30" r="2.300" fill="${D}"/></g></g>`;
+  if(k==='quiet')return `<g ${p}><rect width="60" height="46" rx="6" fill="#6a559b"/><path d="M0 6a6 6 0 0 1 6-6h22q0 30-18 46H6a6 6 0 0 1-6-6zM60 6a6 6 0 0 0-6-6H32q0 30 18 46h4a6 6 0 0 0 6-6z" fill="#8f78bd"/></g>`;
+  return `<g ${p}><rect x="1.500" y="1.500" width="57" height="43" rx="5" fill="none" stroke="#6a559b" stroke-width="3"/></g>`};
+ const c=W/2,small=cols===6,room=(x,fill,floor)=>`<path d="M${x} ${H-128}h${c-104}v128h${104-c}z" fill="${fill}"/><path d="M${x} ${H-22}h${c-104}v22h${104-c}z" fill="${floor}"/>`;
+ // Silent robots go out on the left, guests come in on the right
+ const crowd=(from,step,list)=>list.map((n,i)=>`<g transform="translate(${from+i*step} ${H-8}) scale(.76)">${art(P[n])}</g>`).join('');
+ $('block').setAttribute('viewBox',`0 0 ${W} ${H}`);
+ $('block').setAttribute('aria-label',`A building. ${say(g.total,'group','groups')} live here, somebody knocked at ${f.format(g.busy)} of them today.`);
+ $('block').innerHTML=`<path d="M12 ${top-26} ${c} 6 ${W-12} ${top-26}V${H}H12z" fill="#2a1840"/>${kinds.map(win).join('')}
+${room(34,'#ff8f6b','#c9583a')}${crowd(small?82:120,small?82:142,small?[1,3]:[1,3,5])}
+${room(c+70,'#fff0c2','#f2b879')}${crowd(c+(small?120:140),small?78:126,small?[0,6]:[0,6,2])}
+<rect x="${c-46}" y="${H-150}" width="92" height="150" fill="#ffd765"/><g transform="translate(${c+6} ${H}) scale(.86)">${person(P[4])}</g><path d="M${c-46} ${H-150}l34 14v136h-34z" fill="#14a39a"/><circle cx="${c-20}" cy="${H-68}" r="5" fill="#ffc21a"/>
+<g transform="translate(${c} ${H-170}) scale(.62)"><rect x="-40" y="-27" width="80" height="50" rx="16" fill="#fff"/><circle cx="-16" cy="-3" r="12" fill="${D}"/><circle cx="16" cy="-3" r="12" fill="${D}"/><circle cx="-13" cy="-3" r="5" fill="#fff"/><circle cx="19" cy="-3" r="5" fill="#fff"/><path d="M-10 15h20" stroke="${D}" stroke-width="4" stroke-linecap="round"/></g>`;
+ $('sum').textContent=f.format(total.joined);
+ $('sumNote').textContent=`${total.joined===1?'newcomer has':'newcomers have'} knocked so far. ${total.removed?`${say(total.removed,'silent account was','silent accounts were')} shown out.`:'Everybody was polite.'}`;
+ $('today').textContent=t.joined?`Today ${f.format(t.joined)} knocked: ${f.format(t.confirmed)} came in, ${f.format(t.left)} left, ${f.format(t.removed)} shown out.`:'Nobody has knocked yet today.';
+ if(per>1&&!$('scale').dataset.per){$('scale').dataset.per=per;$('scale').textContent=$('scale').textContent.replace('Every window is a real group.',`Every window is ${f.format(per)} real groups.`)}
+ if(BOT&&per===1){$('take').href=invite();$('take').hidden=false}
+};
+const showHouse=async()=>{
+ let data;try{const r=await fetch(`${window.SITE_CONFIG.dashboard}/api/public`,{signal:AbortSignal.timeout(8000)});if(!r.ok)return;data=await r.json();/* Too few groups to be anonymous */if(!data.groups)return;drawHouse(data)}catch{return}
+ $('house').hidden=false;
+ let narrow=innerWidth<640;addEventListener('resize',()=>{if(narrow!==innerWidth<640){narrow=!narrow;drawHouse(data)}});
+ // Lights go on once, when the house comes into view
+ if(!calm){$('block').classList.add('dark');new IntersectionObserver((e,o)=>{if(e.some(x=>x.isIntersecting)){$('block').classList.remove('dark');o.disconnect()}},{threshold:.35}).observe($('block'))}
+};
 // ---- characters, drawn standing on 0,0
 const legs=(c)=>`<path d="M-11-26V0M11-26V0" stroke="${c}" stroke-width="10" stroke-linecap="round"/>`;
 const HAIR={curls:c=>[-24,-14,0,14,24].map((x,i)=>`<circle cx="${x}" cy="${[-104,-119,-125,-119,-104][i]}" r="13" fill="${c}"/>`).join(''),
@@ -191,6 +469,7 @@ const person=(p)=>{const back=p.h==='curls'?HAIR.curls(p.c):'',front=p.h==='curl
 const robot=(p,sign=true)=>`${legs('#8d99ab')}<rect x="-29" y="-68" width="58" height="46" rx="8" fill="${p.s}"/><path d="M0-122v-16" stroke="#8d99ab" stroke-width="5"/><circle cy="-141" r="7" fill="#e2492a"/><rect x="-32" y="-122" width="64" height="48" rx="12" fill="#c9d2de"/><rect x="-23" y="-108" width="46" height="17" rx="8" fill="${D}"/><circle cx="-10" cy="-99.500" r="5" fill="#ff5d3a"/><circle cx="10" cy="-99.500" r="5" fill="#ff5d3a"/><path d="M-14-82h28" stroke="${D}" stroke-width="4" stroke-dasharray="5 4"/>${sign?`<g transform="rotate(-7)"><rect x="-44" y="-62" width="88" height="34" rx="5" fill="#fff" stroke="${D}" stroke-width="4"/><text y="-38" text-anchor="middle" font-family="Unbounded,sans-serif" font-weight="700" font-size="17" fill="#c23a1e">${p.t}</text></g>`:''}`;
 const P=[{n:'Olena',h:'curls',c:'#7a2f1d',s:'#14a39a',k:'#f3c19d'},{n:'Crypto King',bot:1,s:'#5b7cc4',t:'x100!'},{n:'Taras',h:'beard',c:'#3a2417',s:'#3c6df0',k:'#e8b08a'},{n:'Free Prizes',bot:1,s:'#c45b93',t:'WIN!'},{n:'Amina',h:'bun',c:'#20131a',s:'#ff6fa3',k:'#a8693f'},{n:'Hot Deals 24',bot:1,s:'#4d9c62',t:'-90%'},{n:'Ivan',h:'cap',c:'#e2492a',s:'#8a5bd6',k:'#f5cdb0'}];
 const art=p=>p.bot?robot(p):person(p);
+if(window.SITE_CONFIG?.dashboard)showHouse();
 // ---- the house
 const plant=(x,y,s=1)=>`<g transform="translate(${x} ${y}) scale(${s})"><path d="M0-18q-26-14-22-44q22 8 22 44q0-46 20-56q10 34-20 56" fill="#1f8f5a"/><circle cx="-13" cy="-40" r="6" fill="#e2492a"/><circle cx="13" cy="-50" r="6" fill="#e2492a"/><path d="M-16-20h32l-5 20h-22z" fill="#c8643c"/></g>`;
 const flags=[...Array(9)].map((_,i)=>{const x=372+i*34,y=212+Math.sin(i/8*Math.PI)*20;return `<path d="M${x-12} ${y}h24l-12 24z" fill="${['#e2492a','#14a39a','#7a4fd0','#ff6fa3'][i%4]}"/>`}).join('');
@@ -247,14 +526,18 @@ function pile(p){
 }
 for(let i=0;i<15;i++)pile(heap[i%3]);
 // ---- control room
-const q=s=>'"'+s.replace(/\\/g,'\\\\').replace(/"/g,'\\"').replace(/\n/g,'\\n')+'"';
+// Telegram reads the welcome as HTML, with a wrong < it refuses the message and nobody gets the button
+const html=s=>s.replace(/[&<>$]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',$:'&#36;'})[c]);
+// Docker Compose replaces words after $, but not in single quotes
+const q=s=>{const t=s.replace(/\\/g,'\\\\');return s.includes('$')?`'${t.replace(/'/g,"\\'")}'`:`"${t.replace(/"/g,'\\"').replace(/\n/g,'\\n')}"`};
 function settings(){
-  const n=+$('min').value,w=$('wel').value,bad=/[{}]/.test(w.replaceAll('{user}',''));
+  const n=+$('min').value,w=$('wel').value,b=$('btn').value,rest=w.replaceAll('{user}',''),bad=/[{}]/.test(rest+b);
   $('minOut').textContent=n+(n===1?' minute':' minutes');
   const a=n/30*2*Math.PI-1e-3;$('wedge').setAttribute('d',`M52 52V11A41 41 0 ${a>Math.PI?1:0} 1 ${52+41*Math.sin(a)} ${52-41*Math.cos(a)}Z`);
   $('welHint').className='hint'+(bad?' bad':'');
-  $('welHint').textContent=bad?'Remove the extra { or }. Only {user} can be in braces.':w.includes('{user}')?"{user} becomes the new member's name.":'Add {user} to mention the new member by name.';
-  $('env').textContent=`sastb_default_settings__remove_user_after=${n}\nsastb_text_templates__welcome_message_text=${q(w)}\nsastb_text_templates__confirm_button_text=${q($('btn').value)}`;
+  $('welHint').textContent=/[{}]/.test(rest)?'Remove the extra { or }, or this text will not work. Only {user} can be in braces.':bad?'Remove { and } from the button, they work only in the welcome.':w.includes('{user}')?"{user} becomes the new member's name.":'Add {user} to mention the new member by name.';
+  $('env').textContent=`doorty_default_settings__remove_user_after=${n}\ndoorty_text_templates__welcome_message_text=${q(html(w))}\ndoorty_text_templates__confirm_button_text=${q(b)}`;
+  if(BOT){$('addTime').href=invite(n);$('addTime').textContent=`Add our bot with ${n} ${n===1?'minute':'minutes'} to answer`}
   $('copy').textContent='Copy settings';if(!busy){clearInterval(tick);left=total();words();clock();if(cur.bot)count(6000);$('no').disabled=false}
 }
 for(const i of['min','wel','btn']){$(i).addEventListener('input',settings);$(i).addEventListener('change',()=>{const t=$('tape');t.classList.remove('feed');t.offsetWidth;t.classList.add('feed')})}
@@ -262,4 +545,4 @@ $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('env').tex
 for(const p of[P[6],P[4]]){const g=add(p,0);inside.push(g)}seat();
 settings();next();
 }</script>
-<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script></body></html>
+</body></html>
