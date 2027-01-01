@@ -59,6 +59,27 @@
 
 **Have these ready:** a Linux server with Docker or Podman, and a domain that points to it. Ports `80` and `443` have to be open.
 
+<details>
+<summary><b>Podman in place of Docker? Read this first</b></summary>
+
+You need Podman 4.7 or newer and [docker-compose](https://github.com/docker/compose#linux) 2 or newer. Not `podman-compose`: it does not notice when `.env` changes.
+
+Run this once. The first line lets `docker-compose` talk to Podman. With the other two the bot runs when you are signed out, and after a restart of the server:
+
+```bash
+systemctl --user enable --now podman.socket
+systemctl --user enable podman-restart
+sudo loginctl enable-linger $USER
+```
+
+As `root`, leave out `--user` and the last line.
+
+Then write `podman compose` in place of `docker compose` in all commands, always as the same user.
+
+Did `podman-compose` start the bot before? `docker-compose` does not see that container, so remove it first: `podman rm -f application`, or `doorty` if it has this name. Your data stays in `.docker/app`.
+
+</details>
+
 ### <picture><img src="assets/readme/step-1.svg" alt="Step 1." width="38" align="absmiddle"></picture>&nbsp; Create the bot
 
 Write to [@BotFather](https://t.me/BotFather), send `/newbot`, copy the token.
@@ -89,23 +110,6 @@ docker compose -f compose.prod.yml up -d
 
 > [!TIP]
 > **It works if** the log says `Webhook set: True`. To see the log, run `docker compose -f compose.prod.yml logs -f`.
-
-<details>
-<summary><b>Podman in place of Docker? Read this once</b></summary>
-
-You need Podman 4.7 or newer and [docker-compose](https://docs.docker.com/compose/install/standalone/). Not `podman-compose`: it does not notice when `.env` changes.
-
-Run this once, so that `docker-compose` can talk to Podman, and the bot runs when you are signed out and after a restart of the server:
-
-```bash
-systemctl --user enable --now podman.socket
-systemctl --user enable podman-restart
-sudo loginctl enable-linger $USER
-```
-
-Then write `podman compose` in place of `docker compose`, here and below.
-
-</details>
 
 ### <picture><img src="assets/readme/step-5.svg" alt="Step 5." width="38" align="absmiddle"></picture>&nbsp; Open it for Telegram
 
@@ -165,7 +169,7 @@ These work for groups that did not choose their own settings. Everything here is
 
 The [site](https://do.orty.md/#control) can write the welcome for you. Keep the words in `{}` as they are, the bot replaces them.
 
-Messages are HTML, so `<b>bold</b>` works in them. For a plain `<` or `&` write `&lt;` or `&amp;`: if Telegram can't read your welcome, new members get no button and are removed. For `$` write `&#36;`, because Docker replaces the word after it. Buttons and the two `button_click` texts are not HTML.
+Messages are HTML, so `<b>bold</b>` works in them. For a plain `<` or `&` write `&lt;` or `&amp;`: if Telegram can't read your welcome, new members get no button and are removed. For `$` write `&#36;`, because Docker replaces the word after it. Buttons and the two `button_click` texts are not HTML: put a text with `$` in single quotes there.
 
 These texts are used in groups with English. If you write them in another language, leave the groups on English. A group that is already in Ukrainian shows them after you choose English in `/settings`. The full list is in [templates.py](src/doorty/config/models/templates.py).
 
